@@ -381,6 +381,15 @@ function pickCompanionPc(pcId) {
   return withUrl;
 }
 
+function noteAppUpdateProgress(appId, message) {
+  const job = jobsById.get(appId);
+  if (!job || job.phase !== "running") return;
+  const text = String(message || "").trim();
+  if (!text) return;
+  job.message = text.slice(0, 400);
+  lastJob = job;
+}
+
 async function runCompanionWingetUpdate(appId, pcId, targetVersion = null) {
   const pc = pickCompanionPc(pcId);
   const url = String(pc.companionUrl || "").trim();
@@ -418,6 +427,7 @@ async function runCompanionWingetUpdate(appId, pcId, targetVersion = null) {
     }
     statusFailures = 0;
     const phase = status.job?.phase;
+    if (status.job?.message) noteAppUpdateProgress(appId, status.job.message);
     if (phase === "done") {
       return (
         status.job?.message ||

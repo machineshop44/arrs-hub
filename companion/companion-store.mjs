@@ -20,6 +20,14 @@ function ensureDataDirs() {
   fs.mkdirSync(COMPANION_DATA_DIR, { recursive: true });
 }
 
+/** Pull pairing ids out of a broken JSON file so a reset does not lock Hub out. */
+export function salvageCompanionIdentity(text) {
+  const id = /"companionId"\s*:\s*"([^"\\]+)"/.exec(String(text || ""));
+  const key = /"apiKey"\s*:\s*"([^"\\]+)"/.exec(String(text || ""));
+  if (!id?.[1] || !key?.[1]) return null;
+  return { companionId: id[1], apiKey: key[1] };
+}
+
 export function defaultCompanionSettings() {
   return {
     companionId: `companion-${crypto.randomBytes(8).toString("hex")}`,
@@ -49,16 +57,20 @@ export function loadCompanionSettings() {
     if (!raw || typeof raw !== "object") raw = {};
   } catch (err) {
     console.error(
-      "companion-settings.json unreadable - resetting defaults:",
+      "companion-settings.json unreadable - keeping pairing if possible:",
       err instanceof Error ? err.message : err,
     );
+    let salvaged = null;
     try {
+      salvaged = salvageCompanionIdentity(
+        fs.readFileSync(COMPANION_SETTINGS_PATH, "utf8"),
+      );
       const bak = `${COMPANION_SETTINGS_PATH}.bad-${Date.now()}`;
       fs.renameSync(COMPANION_SETTINGS_PATH, bak);
     } catch {
       // ignore
     }
-    const defaults = defaultCompanionSettings();
+    const defaults = { ...defaultCompanionSettings(), ...(salvaged || {}) };
     saveCompanionSettings(defaults);
     return defaults;
   }

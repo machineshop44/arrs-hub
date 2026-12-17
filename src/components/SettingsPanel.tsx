@@ -407,7 +407,16 @@ export function SettingsPanel({
         </div>
 
         <footer className="settings-footer">
-          <button type="button" className="btn btn-secondary" onClick={onReset}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              const ok = window.confirm(
+                "Reset dashboard titles and service URLs on this PC to the built-in defaults? API keys stored in Hub are not deleted. This saves immediately.",
+              );
+              if (ok) onReset();
+            }}
+          >
             Reset to defaults
           </button>
           <button type="button" className="btn btn-primary" onClick={() => void handleDone()}>

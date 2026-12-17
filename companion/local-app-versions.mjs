@@ -88,6 +88,7 @@ function sabExeCandidates() {
     path.join(programFilesX86(), "SABnzbd", "SABnzbd.exe"),
     path.join(localAppData(), "sabnzbd", "SABnzbd.exe"),
     path.join(userProfile(), "AppData", "Local", "sabnzbd", "SABnzbd.exe"),
+    registryInstallExe("SABnzbd", "SABnzbd.exe"),
   ];
 }
 

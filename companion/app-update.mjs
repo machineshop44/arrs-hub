@@ -285,13 +285,9 @@ async function runWinget(mode, packageId, { elevated = false, version = null } =
     const raw = await spawnCapture(winget, args);
     return { ...interpretWingetOutput(raw), raw };
   }
-  // One UAC prompt on the Companion PC — leave the window visible so Andrew sees it.
-  const argLine = args.map((a) => `"${String(a).replace(/"/g, '\\"')}"`).join(" ");
-  const ps = `
-$p = Start-Process -FilePath ${JSON.stringify(winget)} -ArgumentList ${JSON.stringify(argLine)} -Verb RunAs -Wait -PassThru
-if (-not $p) { Write-Error 'UAC cancelled or Start-Process failed'; exit 1 }
-exit $p.ExitCode
-`;
+  // One UAC prompt on the Companion PC. ArgumentList must be a PowerShell
+  // array — a single quoted string is passed as one argument and winget no-ops.
+  const ps = elevatedProcessScript(winget, args);
   const raw = await spawnCapture("powershell.exe", [
     "-NoProfile",
     "-ExecutionPolicy",
@@ -455,6 +451,37 @@ exit $p.ExitCode
   };
 }
 
+function psSingleQuoted(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+/**
+ * Start-Process script that passes each arg separately (required for winget).
+ * @param {string} filePath
+ * @param {string[]} args
+ */
+export function elevatedProcessScript(filePath, args = []) {
+  const list = args.map(psSingleQuoted).join(", ");
+  return [
+    `$argList = @(${list})`,
+    `$p = Start-Process -FilePath ${psSingleQuoted(filePath)} -ArgumentList $argList -Verb RunAs -Wait -PassThru`,
+    `if (-not $p) { Write-Error 'UAC cancelled or Start-Process failed'; exit 1 }`,
+    `exit $p.ExitCode`,
+  ].join("\n");
+}
+
+/**
+ * GitHub release API URLs. A pinned version never falls through to /latest.
+ * @param {string} repo
+ * @param {string|null|undefined} version
+ */
+export function githubReleaseApiUrls(repo, version) {
+  const base = `https://api.github.com/repos/${repo}/`;
+  const ver = shortVer(version);
+  if (!ver) return [`${base}releases/latest`];
+  return [`${base}releases/tags/${ver}`, `${base}releases/tags/v${ver}`];
+}
+
 /** Pick a Windows x64 setup EXE from GitHub release assets. */
 export function pickWindowsSetupAsset(assets = []) {
   const list = Array.isArray(assets) ? assets : [];
@@ -477,21 +504,35 @@ export function pickWindowsSetupAsset(assets = []) {
   return scored[0] || null;
 }
 
-async function githubLatestSetup(repo) {
-  const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "Arrs-Hub-Companion",
-    },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) throw new Error(`GitHub releases HTTP ${res.status} for ${repo}`);
-  const data = await res.json();
-  const asset = pickWindowsSetupAsset(data?.assets);
-  if (!asset) {
-    throw new Error(`No Windows setup .exe on the latest ${repo} release (may only publish source).`);
+async function githubSetup(repo, version) {
+  const urls = githubReleaseApiUrls(repo, version);
+  let lastStatus = 0;
+  for (const url of urls) {
+    const res = await fetch(url, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "Arrs-Hub-Companion",
+      },
+      signal: AbortSignal.timeout(30_000),
+    });
+    lastStatus = res.status;
+    if (res.status === 404) continue;
+    if (!res.ok) throw new Error(`GitHub releases HTTP ${res.status} for ${repo}`);
+    const data = await res.json();
+    const asset = pickWindowsSetupAsset(data?.assets);
+    if (!asset) {
+      throw new Error(
+        `No Windows setup .exe on ${repo} ${shortVer(version) || "latest"} (may only publish source).`,
+      );
+    }
+    return asset;
   }
-  return asset;
+  const pinned = shortVer(version);
+  throw new Error(
+    pinned
+      ? `No GitHub release tag ${pinned} for ${repo} (HTTP ${lastStatus || 404}).`
+      : `GitHub releases HTTP ${lastStatus || 404} for ${repo}`,
+  );
 }
 
 /** Exported for tests — official Windows x64 NSIS setup on SourceForge. */
@@ -507,7 +548,7 @@ export function qbitSourceForgeSetup(version) {
   };
 }
 
-async function runGithubInstallerFallback(appId) {
+async function runGithubInstallerFallback(appId, targetVersion) {
   const repos = {
     qbittorrent: "qbittorrent/qBittorrent",
     sabnzbd: "sabnzbd/sabnzbd",
@@ -515,7 +556,7 @@ async function runGithubInstallerFallback(appId) {
   const repo = repos[appId];
   if (!repo) return { ok: false, message: `No GitHub fallback for ${appId}` };
   try {
-    const asset = await githubLatestSetup(repo);
+    const asset = await githubSetup(repo, targetVersion);
     const exe = await downloadToTemp(asset.url, asset.name);
     try {
       return await runSilentInstaller(exe);
@@ -675,7 +716,7 @@ async function upgradeApp(appId, opts = {}) {
     };
   } else {
     progress(`Downloading ${label} from GitHub…`);
-    const gh = await runGithubInstallerFallback(appId);
+    const gh = await runGithubInstallerFallback(appId, targetVersion);
     if (gh.ok) {
       return finalizeSuccess(appId, label, targetVersion, {
         message: `${gh.message} via vendor installer`,

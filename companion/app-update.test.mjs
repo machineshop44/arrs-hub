@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   compareSemver,
+  elevatedProcessScript,
+  githubReleaseApiUrls,
   interpretWingetOutput,
   pickWindowsSetupAsset,
   qbitSourceForgeSetup,
@@ -77,4 +79,28 @@ test("compareSemver orders qBit-style versions", () => {
   assert.equal(compareSemver("5.2.4", "5.3.0"), -1);
   assert.equal(compareSemver("5.3.0", "5.3.0"), 0);
   assert.equal(compareSemver("5.3.1", "5.3.0"), 1);
+});
+
+test("elevatedProcessScript passes each winget arg separately", () => {
+  const script = elevatedProcessScript("C:\\Program Files\\winget.exe", [
+    "install",
+    "--id",
+    "SABnzbd.SABnzbd",
+    "--version",
+    "4.5.0",
+  ]);
+  assert.match(script, /\$argList = @\(/);
+  assert.match(script, /'install', '--id', 'SABnzbd\.SABnzbd'/);
+  assert.doesNotMatch(script, /-ArgumentList '"/);
+});
+
+test("githubReleaseApiUrls pins SAB to a tag and never uses latest", () => {
+  const pinned = githubReleaseApiUrls("sabnzbd/sabnzbd", "v4.5.0");
+  assert.deepEqual(pinned, [
+    "https://api.github.com/repos/sabnzbd/sabnzbd/releases/tags/4.5.0",
+    "https://api.github.com/repos/sabnzbd/sabnzbd/releases/tags/v4.5.0",
+  ]);
+  assert.deepEqual(githubReleaseApiUrls("sabnzbd/sabnzbd", ""), [
+    "https://api.github.com/repos/sabnzbd/sabnzbd/releases/latest",
+  ]);
 });

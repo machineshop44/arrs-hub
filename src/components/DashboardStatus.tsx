@@ -298,6 +298,12 @@ export function DashboardStatus({
     Record<string, AppUpdateJobState>
   >({});
   const [appUpdateNotice, setAppUpdateNotice] = useState<string | null>(null);
+  const [autoAppUpdate, setAutoAppUpdate] = useState<{
+    enabled: boolean;
+    intervalHours: number;
+    lastCheckedAt: string | null;
+    lastError: string | null;
+  } | null>(null);
   const [companionWaking, setCompanionWaking] = useState(false);
   const [companionWakeMsg, setCompanionWakeMsg] = useState<string | null>(null);
   const hubWrapRef = useRef<HTMLDivElement>(null);
@@ -318,6 +324,38 @@ export function DashboardStatus({
     setProblemsOpen(false);
     setCompanionWakeMsg(null);
   }, []);
+
+  useEffect(() => {
+    if (serverUp !== true) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/monitor/settings");
+        const json = (await res.json()) as {
+          settings?: {
+            autoAppUpdateEnabled?: boolean;
+            autoAppUpdateIntervalHours?: number;
+          };
+          appUpdates?: { lastCheckedAt?: string | null; lastError?: string | null };
+        };
+        if (cancelled || !res.ok) return;
+        setAutoAppUpdate({
+          enabled: json.settings?.autoAppUpdateEnabled !== false,
+          intervalHours: json.settings?.autoAppUpdateIntervalHours ?? 6,
+          lastCheckedAt: json.appUpdates?.lastCheckedAt || null,
+          lastError: json.appUpdates?.lastError || null,
+        });
+      } catch {
+        /* status line is optional */
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [serverUp]);
 
   const wakeCompanionPc = useCallback(async (pcId: string) => {
     setCompanionWaking(true);
@@ -1013,7 +1051,7 @@ export function DashboardStatus({
         if (serverUp === false) return "down";
         if (serverUp !== true) return "…";
         if (arrUpdateCount > 0) {
-          return arrUpdateCount === 1 ? "upd" : `${arrUpdateCount} upd`;
+          return arrUpdateCount === 1 ? "1 update" : `${arrUpdateCount} updates`;
         }
         return "ok";
       })(),
@@ -1032,8 +1070,8 @@ export function DashboardStatus({
             value:
               companionAppUpdateCount > 0 && companionChip.tone !== "bad"
                 ? companionAppUpdateCount === 1
-                  ? "upd"
-                  : `${companionAppUpdateCount} upd`
+                  ? "1 update"
+                  : `${companionAppUpdateCount} updates`
                 : companionChip.value,
             tone:
               companionAppUpdateCount > 0 && companionChip.tone !== "bad"
@@ -1297,6 +1335,21 @@ export function DashboardStatus({
                         <p className="dash-chip-popover-title">
                           Stack versions
                         </p>
+                        {autoAppUpdate ? (
+                          <p className="dash-chip-popover-hint">
+                            Auto-install{" "}
+                            {autoAppUpdate.enabled
+                              ? `on · every ${autoAppUpdate.intervalHours}h`
+                              : "off"}
+                            {autoAppUpdate.lastCheckedAt
+                              ? ` · last ${new Date(autoAppUpdate.lastCheckedAt).toLocaleString()}`
+                              : ""}
+                            {autoAppUpdate.lastError
+                              ? ` · ${autoAppUpdate.lastError}`
+                              : ""}
+                            . Yellow rows install on click.
+                          </p>
+                        ) : null}
                         <ul className="dash-queue-breakdown">
                           {arrStatusRows.map((app) => {
                             const job = appUpdateJobs[app.id];
@@ -1306,7 +1359,11 @@ export function DashboardStatus({
                               CLICK_UPDATE_APP_IDS.has(app.id) &&
                               !updating;
                             const value = updating
-                              ? "updating…"
+                              ? job?.message
+                                ? job.message.length > 42
+                                  ? `${job.message.slice(0, 40)}…`
+                                  : job.message
+                                : "updating…"
                               : job?.phase === "error"
                                 ? "err"
                                 : !app.configured
