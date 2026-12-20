@@ -5,6 +5,7 @@ import {
   saveWatchdogSettings,
 } from "./watchdog-store.mjs";
 import { normalizeMac } from "./wol.mjs";
+import { validateLaunch, validateServiceName } from "./launch-policy.mjs";
 import {
   isLikelyVirtualIp,
   isLikelyVirtualMac,
@@ -287,11 +288,18 @@ export function registerCompanionPeer(payload) {
     const rawExe = String(svc?.exePath || "").trim();
     const rawArgs = String(svc?.exeArgs || "").trim();
     const rawCwd = String(svc?.exeCwd || "").trim();
+    // Registration is unauthenticated until first pair, so launch fields are
+    // only accepted when they pass the launch policy (known app exe, plain
+    // flags, local drive path); anything else is dropped.
+    const launchOk =
+      isSafeWindowsPath(rawExe) &&
+      validateLaunch({ id, exePath: rawExe, exeArgs: rawArgs, exeCwd: rawCwd }).ok;
+    const rawService = String(svc?.windowsService ?? "").trim();
     const fromCompanion = {
-      windowsService: String(svc?.windowsService ?? "").trim(),
-      exePath: isSafeWindowsPath(rawExe) ? rawExe : "",
-      exeArgs: rawArgs.length <= 512 && !/[\r\n\0]/.test(rawArgs) ? rawArgs : "",
-      exeCwd: isSafeWindowsPath(rawCwd) ? rawCwd : "",
+      windowsService: validateServiceName(rawService).ok ? rawService : "",
+      exePath: launchOk ? rawExe : "",
+      exeArgs: launchOk ? rawArgs : "",
+      exeCwd: launchOk ? rawCwd : "",
     };
     const isFileFlows = id.startsWith("fileflows");
 

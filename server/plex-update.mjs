@@ -28,6 +28,11 @@ import { pipeline } from "node:stream/promises";
 import { DATA_DIR, ensureDataDirs } from "./config.mjs";
 import { getPlexClientId, getWorkoutConfig } from "./plex.mjs";
 import { normalizePlexBaseUrl } from "./workout-store.mjs";
+import {
+  PLEX_SIGNER_PATTERN,
+  isTrustedPlexDownloadUrl,
+  verifyInstallerSignature,
+} from "./authenticode.mjs";
 
 const PLEX_PRODUCT = "Arrs Hub";
 const DOWNLOADS_JSON_URL = "https://plex.tv/api/downloads/5.json";
@@ -347,6 +352,12 @@ async function runWindowsInstallerUpdate(job, opts) {
   const fileName = `PlexMediaServer-${safeVer}-x86_64.exe`;
   const installerPath = path.join(PLEX_UPDATE_DIR, fileName);
 
+  if (!isTrustedPlexDownloadUrl(opts.downloadURL)) {
+    throw new Error(
+      "Refusing to download the Plex installer: the URL is not an https://*.plex.tv address.",
+    );
+  }
+
   job.phase = "downloading";
   job.progress = 25;
   job.message = `Downloading Plex ${normalizePlexVersion(opts.version)} installer…`;
@@ -359,13 +370,36 @@ async function runWindowsInstallerUpdate(job, opts) {
   if (!res.ok || !res.body) {
     throw new Error(`Failed to download Plex installer (HTTP ${res.status}).`);
   }
+  if (res.url && !isTrustedPlexDownloadUrl(res.url)) {
+    throw new Error("Plex installer download was redirected to an untrusted host — aborting.");
+  }
 
   await pipeline(Readable.fromWeb(res.body), createWriteStream(installerPath));
 
+  const discard = () => {
+    try {
+      fs.unlinkSync(installerPath);
+    } catch {
+      // ignore
+    }
+  };
+
   const size = fs.statSync(installerPath).size;
   if (size < 1_000_000) {
+    discard();
     throw new Error(
       `Downloaded installer looks too small (${size} bytes) — aborting.`,
+    );
+  }
+
+  // Never run an unsigned / re-signed installer: require a Valid Authenticode
+  // signature from Plex, Inc. before executing anything we downloaded.
+  job.message = "Verifying Plex installer signature…";
+  const signature = await verifyInstallerSignature(installerPath, PLEX_SIGNER_PATTERN);
+  if (!signature.ok) {
+    discard();
+    throw new Error(
+      `Plex installer signature check failed (${signature.reason}). It was deleted and NOT run.`,
     );
   }
 

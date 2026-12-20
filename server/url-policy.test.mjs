@@ -59,9 +59,16 @@ describe("requestHostname", () => {
 });
 
 describe("sanitizeClientServiceUrl", () => {
-  it("keeps LAN and loopback URLs", () => {
+  it("keeps loopback URLs and known/self LAN hosts, rejects unknown LAN hosts", () => {
+    // An arbitrary RFC1918 host is not trusted: the Hub would send stored API keys to it.
+    assert.equal(sanitizeClientServiceUrl("http://192.168.1.20:8989/"), "");
+    assert.equal(sanitizeClientServiceUrl("http://10.0.0.99:8989/"), "");
     assert.equal(
-      sanitizeClientServiceUrl("http://192.168.1.20:8989/"),
+      sanitizeClientServiceUrl("http://192.168.1.20:8989/", { knownHosts: ["192.168.1.20"] }),
+      "http://192.168.1.20:8989",
+    );
+    assert.equal(
+      sanitizeClientServiceUrl("http://192.168.1.20:8989/", { trustLan: true }),
       "http://192.168.1.20:8989",
     );
     assert.equal(
@@ -123,6 +130,7 @@ describe("resolveServiceUrl", () => {
       resolveServiceUrl({
         hubUrl: "http://localhost:8989/",
         clientUrl: "http://192.168.1.50:8989",
+        knownHosts: ["192.168.1.50"],
       }),
       "http://localhost:8989",
     );
@@ -137,8 +145,15 @@ describe("resolveServiceUrl", () => {
 
   it("uses an allowed client URL when the Hub has none", () => {
     assert.equal(
-      resolveServiceUrl({ clientUrl: "http://192.168.1.50:8686" }),
+      resolveServiceUrl({
+        clientUrl: "http://192.168.1.50:8686",
+        knownHosts: ["192.168.1.50"],
+      }),
       "http://192.168.1.50:8686",
+    );
+    assert.equal(
+      resolveServiceUrl({ clientUrl: "http://192.168.1.50:8686" }),
+      "",
     );
   });
 
@@ -148,6 +163,7 @@ describe("resolveServiceUrl", () => {
         hubUrl: "http://localhost:8080",
         hubDefaultUrl: "http://localhost:8080",
         clientUrl: "http://192.168.1.60:8080",
+        knownHosts: ["192.168.1.60"],
       }),
       "http://192.168.1.60:8080",
     );
@@ -176,6 +192,7 @@ describe("resolveServiceUrl", () => {
       resolveServiceUrl({
         hubUrl: "companion://local",
         clientUrl: "http://10.0.0.4:9000",
+        knownHosts: ["10.0.0.4"],
       }),
       "http://10.0.0.4:9000",
     );

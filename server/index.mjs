@@ -119,6 +119,7 @@ import {
   updateHubAuthSettings,
   isLocalHubRequest,
 } from "./hub-auth.mjs";
+import { localRequestGuard, securityHeaders } from "./request-guard.mjs";
 import {
   maskedArrCredentialsForDisplay,
   updateArrCredentials,
@@ -196,12 +197,27 @@ function loadPackageInfo() {
 const packageJson = loadPackageInfo();
 
 const app = express();
+app.disable("x-powered-by");
+app.use(securityHeaders);
+// Loopback requests are trusted without a token, so reject DNS-rebinding /
+// cross-site traffic (bad Host / Origin / Sec-Fetch-Site) before any route.
+app.use(localRequestGuard);
 app.use(express.json({ limit: "1mb" }));
 
-app.get("/api/health", (_req, res) => {
+app.get("/api/health", (req, res) => {
   const lanReachable = HOST !== "127.0.0.1" && HOST !== "::1" && HOST !== "localhost";
   const auth = loadHubAuthSettings();
+  const viaHttps =
+    req.secure ||
+    String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
+  const warnings = [];
+  if (lanReachable && !viaHttps && !isLocalHubRequest(req)) {
+    warnings.push(
+      "Hub is reachable over plain HTTP. The Hub token is sent in clear text — use a VPN (WireGuard/Tailscale) or an HTTPS reverse proxy for access outside your home network.",
+    );
+  }
   res.json({
+    warnings,
     ok: true,
     version: packageJson.version,
     name: packageJson.name,
@@ -264,6 +280,7 @@ app.get("/api/hub-auth/settings", (req, res) => {
   }
   try {
     const settings = loadHubAuthSettings();
+    res.setHeader("Cache-Control", "no-store");
     res.json({
       settings: {
         ...publicHubAuthSettings(settings),
@@ -1413,6 +1430,19 @@ if (desktopMode && fs.existsSync(DIST)) {
     res.sendFile(path.join(DIST, "index.html"));
   });
 }
+
+// Last-resort error handler: never leak stack traces / file paths to clients.
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  const status = Number(err?.status || err?.statusCode) || 500;
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  res.status(status >= 400 && status < 600 ? status : 500).json({
+    error: status === 400 ? "Invalid request body." : status === 413 ? "Request body too large." : "Request failed.",
+  });
+});
 
 app.listen(PORT, HOST, () => {
   const localUrl = `http://127.0.0.1:${PORT}`;

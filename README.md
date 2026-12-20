@@ -38,6 +38,16 @@ Get Streams on the Plex PC via the latest [GitHub Release](https://github.com/ma
 
 ---
 
+## Security & remote access
+
+- **Do not port-forward the Hub (port 3000) to the internet.** It speaks plain HTTP, so the Hub token and everything else travels in clear text. For access away from home use a VPN (WireGuard / Tailscale) or an HTTPS reverse proxy; `/api/health` shows a warning while the Hub is reachable over plain HTTP.
+- The Hub PC itself needs no token. Everyone else (phone, LAN, VPN) must send the Hub token (`X-Arrs-Hub-Token`). Rotate it in Settings → Network after any suspected exposure. A reverse proxy on the same PC is **not** treated as localhost (requests carrying `X-Forwarded-For` etc. need the token).
+- Localhost requests are checked for DNS-rebinding: the `Host` / `Origin` must be `localhost`, `127.0.0.1` or `[::1]`. A custom local hostname can be allowed with `ARRS_HUB_ALLOWED_HOSTS=name1,name2`.
+- Watchdog restarts can only launch known app executables (Sonarr, Radarr, Plex, qBittorrent, …) from local drive paths with plain-flag arguments. Attempts are logged to `launch-audit.log` next to the Hub data. The Companion enforces the same rules.
+- Repeated wrong tokens lock that client out for 5 minutes (429).
+- Client-supplied service URLs only receive stored API keys when the host is loopback, this PC, or already configured in the Hub. `ARRS_HUB_TRUST_LAN_CLIENT_URLS=1` restores "any LAN IP".
+- `npm run audit:gate` fails on high/critical dependency advisories (the Chromecast chain has no upstream fix and is explicitly accepted in `scripts/audit-gate.mjs`).
+
 ## Developers
 
 Local UI + sync helper (needs [Node.js LTS](https://nodejs.org)):

@@ -19,6 +19,7 @@ function programFiles() {
 
 function queryWindowsService(name) {
   if (process.platform !== "win32" || !name) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9_. -]{0,79}$/.test(String(name))) return null;
   try {
     const result = spawnSync("sc.exe", ["query", name], {
       windowsHide: true,

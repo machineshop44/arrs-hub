@@ -7,6 +7,7 @@ import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DATA_DIR, ensureDataDirs } from "./config.mjs";
+import { signMediaPath } from "./hub-auth.mjs";
 import {
   loadWorkoutSettings,
   normalizePlexBaseUrl,
@@ -1809,12 +1810,20 @@ async function getBrowserPlayable(
   // Always proxy via Arrs Hub — plexBaseUrl is often http://localhost:32400,
   // which breaks every in-app play on phones/tablets (and cast devices).
   const mediaPath = `/api/workouts/media/${encodeURIComponent(String(ratingKey))}`;
-  const url = publicBaseUrl
+  let url = publicBaseUrl
     ? new URL(
         mediaPath,
         publicBaseUrl.endsWith("/") ? publicBaseUrl : `${publicBaseUrl}/`,
       ).toString()
     : mediaPath;
+  if (publicBaseUrl) {
+    // Short-lived HMAC so players (VLC) can open the stream without the
+    // long-lived Hub token ever appearing in the URL.
+    const signed = signMediaPath(mediaPath);
+    if (signed) {
+      url += `${url.includes("?") ? "&" : "?"}exp=${signed.exp}&sig=${signed.sig}`;
+    }
+  }
 
   return {
     title: title || upstream.title,

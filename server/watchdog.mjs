@@ -10,6 +10,7 @@ import {
   saveWatchdogSettings,
 } from "./watchdog-store.mjs";
 import { DISCORD_COLORS, sendDiscordWebhook } from "./discord.mjs";
+import { validateServicesPatch } from "./launch-policy.mjs";
 import {
   discordUsesDailyDigest,
   flushDiscordDigest,
@@ -329,6 +330,13 @@ export function updateWatchdogSettings(partial) {
   const body = partial ?? {};
   const { discordWebhookUrl: _incomingUrl, services: partialServices, pcs, ...rest } =
     body;
+
+  // Launch-policy gate: exePath / exeArgs / service names that would let a
+  // caller run arbitrary programs are refused at write time (changed fields only).
+  const launchError = validateServicesPatch(current.services, partialServices);
+  if (launchError) {
+    throw new Error(`Blocked by launch policy — ${launchError}`);
+  }
 
   const next = {
     ...current,

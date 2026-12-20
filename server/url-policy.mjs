@@ -119,11 +119,23 @@ export function sanitizeClientServiceUrl(clientUrl, opts = {}) {
     url.hostname = "127.0.0.1";
     return normalizeServiceBase(url.toString());
   }
-  if (isPrivateHost(host)) return normalizeServiceBase(url.toString());
+  // This PC (loopback, or the private name/IP the caller dialed to reach us).
+  if (isLoopbackHost(host) || selfHosts.has(host)) {
+    return normalizeServiceBase(url.toString());
+  }
   const known = new Set(
     [...(opts.knownHosts || [])].map(normalizeHostname).filter(Boolean),
   );
   if (known.has(host)) return normalizeServiceBase(url.toString());
+  // The Hub attaches stored API keys to whatever URL it accepts, so an
+  // arbitrary RFC1918 host is NOT trusted by default (credential exfiltration
+  // to a LAN box). Owners with unusual layouts can opt in.
+  if (
+    (opts.trustLan === true || process.env.ARRS_HUB_TRUST_LAN_CLIENT_URLS === "1") &&
+    isPrivateHost(host)
+  ) {
+    return normalizeServiceBase(url.toString());
+  }
   return "";
 }
 
@@ -176,6 +188,10 @@ export function loadHubServiceUrls() {
       addKnown(pc?.companionUrl);
       const host = normalizeHostname(pc?.host);
       if (host) knownHosts.add(host);
+    }
+    // URLs Companion registered for apps on other PCs (qBittorrent, SAB, ...).
+    for (const hint of Object.values(watchdog.companionUrlHints || {})) {
+      addKnown(hint);
     }
   } catch {
     // watchdog settings unreadable — rely on explicit settings below

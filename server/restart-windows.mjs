@@ -5,6 +5,7 @@ import {
   buildFileFlowsLaunch,
   windowsServiceExists,
 } from "./fileflows-launch.mjs";
+import { authorizeLaunch, validateServiceName } from "./launch-policy.mjs";
 
 function splitExeArgs(raw) {
   const text = String(raw || "").trim();
@@ -114,6 +115,13 @@ Write-Output ("KILLED=" + $killed)
 }
 
 function startServiceOnly(name) {
+  const nameCheck = validateServiceName(name);
+  if (!nameCheck.ok) {
+    return Promise.resolve({
+      ok: false,
+      message: `Blocked by launch policy: ${nameCheck.reason}`,
+    });
+  }
   const safe = sanitizePsLiteral(name, 120).replace(/'/g, "");
   const ps = `
 $ErrorActionPreference = 'Stop'
@@ -140,6 +148,11 @@ export function startWindowsService(serviceName) {
     const name = String(serviceName || "").trim();
     if (!name) {
       resolve({ ok: false, message: "No Windows service name configured" });
+      return;
+    }
+    const nameCheck = validateServiceName(name);
+    if (!nameCheck.ok) {
+      resolve({ ok: false, message: `Blocked by launch policy: ${nameCheck.reason}` });
       return;
     }
     const safe = sanitizePsLiteral(name, 120).replace(/'/g, "");
@@ -327,11 +340,16 @@ Write-Output ("KILLED=" + $killed)
   };
 }
 
-export function startExeProcess(exePath, exeArgs, exeCwd) {
+export function startExeProcess(exePath, exeArgs, exeCwd, id = "") {
   return new Promise((resolve) => {
     const file = String(exePath || "").trim();
     if (!file) {
       resolve({ ok: false, message: "No exe path configured" });
+      return;
+    }
+    const allowed = authorizeLaunch("spawn", { id, exePath: file, exeArgs, exeCwd });
+    if (!allowed.ok) {
+      resolve({ ok: false, message: allowed.message });
       return;
     }
 
@@ -403,7 +421,9 @@ function launchAlternates(serviceCfg, launch) {
   );
 }
 
-function startViaShell(exePath, exeArgs, exeCwd) {
+function startViaShell(exePath, exeArgs, exeCwd, id = "") {
+  const allowed = authorizeLaunch("start-process", { id, exePath, exeArgs, exeCwd });
+  if (!allowed.ok) return Promise.resolve({ ok: false, message: allowed.message });
   const file = sanitizePsLiteral(exePath, 260).replace(/'/g, "''");
   const cwd = sanitizePsLiteral(exeCwd || path.dirname(exePath), 260).replace(/'/g, "''");
   const args = sanitizePsLiteral(exeArgs || "", 400).replace(/'/g, "''");
@@ -425,18 +445,18 @@ try {
 }
 
 async function startWithFallbacks(serviceCfg, launch) {
-  const first = await startExeProcess(launch.exePath, launch.exeArgs, launch.exeCwd);
+  const first = await startExeProcess(launch.exePath, launch.exeArgs, launch.exeCwd, serviceCfg?.id);
   if (first.ok) return first;
   const errors = [first.message];
   for (const alt of launchAlternates(serviceCfg, launch)) {
-    const r = await startExeProcess(alt.exePath, alt.exeArgs, alt.exeCwd);
+    const r = await startExeProcess(alt.exePath, alt.exeArgs, alt.exeCwd, serviceCfg?.id);
     if (r.ok) return { ok: true, message: `${first.message}; fallback ${r.message}` };
     errors.push(r.message);
   }
   if (process.platform === "win32") {
     const candidates = [launch, ...launchAlternates(serviceCfg, launch)];
     for (const c of candidates) {
-      const r = await startViaShell(c.exePath, c.exeArgs, c.exeCwd);
+      const r = await startViaShell(c.exePath, c.exeArgs, c.exeCwd, serviceCfg?.id);
       if (r.ok) return { ok: true, message: `${first.message}; fallback ${r.message}` };
       errors.push(r.message);
     }
@@ -450,7 +470,12 @@ async function startWithFallbacks(serviceCfg, launch) {
  */
 export async function restartServiceOrExe(serviceCfg) {
   const launch = normalizeLaunchConfig(serviceCfg);
-  const serviceName = String(serviceCfg.windowsService || "").trim();
+  const rawServiceName = String(serviceCfg.windowsService || "").trim();
+  const serviceNameCheck = validateServiceName(rawServiceName);
+  if (!serviceNameCheck.ok) {
+    return { ok: false, message: `Blocked by launch policy: ${serviceNameCheck.reason}` };
+  }
+  const serviceName = rawServiceName;
   const exePath = String(launch.exePath || "").trim();
 
   if (serviceName && windowsServiceExists(serviceName)) {
