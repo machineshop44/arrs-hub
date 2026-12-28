@@ -33,6 +33,7 @@ import {
   isTrustedPlexDownloadUrl,
   verifyInstallerSignature,
 } from "./authenticode.mjs";
+import { discardDownload, verifyFileSha1 } from "./installer-hash.mjs";
 
 const PLEX_PRODUCT = "Arrs Hub";
 const DOWNLOADS_JSON_URL = "https://plex.tv/api/downloads/5.json";
@@ -58,7 +59,7 @@ const PLEX_UPDATE_DIR = path.join(DATA_DIR, "plex-updates");
 let currentJob = null;
 let jobSeq = 0;
 
-/** @type {{ fetchedAt: number, version: string|null, downloadURL: string|null, error: string|null } | null} */
+/** @type {{ fetchedAt: number, version: string|null, downloadURL: string|null, checksum: string|null, error: string|null } | null} */
 let plexTvCache = null;
 
 function plexHeaders(token) {
@@ -274,6 +275,7 @@ async function fetchPlexTvLatestWindows(options = {}) {
         String(item?.url || "").toLowerCase().endsWith(".exe"),
       );
     const downloadURL = x64?.url ? String(x64.url) : null;
+    const checksum = x64?.checksum ? String(x64.checksum).trim() : null;
     if (!version) {
       throw new Error("plex.tv downloads JSON missing Windows version.");
     }
@@ -281,6 +283,7 @@ async function fetchPlexTvLatestWindows(options = {}) {
       fetchedAt: now,
       version,
       downloadURL,
+      checksum,
       error: null,
     };
     return plexTvCache;
@@ -296,6 +299,7 @@ async function fetchPlexTvLatestWindows(options = {}) {
       fetchedAt: now,
       version: null,
       downloadURL: null,
+      checksum: null,
       error: message,
     };
     return plexTvCache;
@@ -342,7 +346,7 @@ function blockedInstallReason(ctx) {
 /**
  * Download plex.tv Windows installer and run silent upgrade.
  * @param {PlexUpdateJob} job
- * @param {{ downloadURL: string, version: string }} opts
+ * @param {{ downloadURL: string, version: string, checksum?: string|null }} opts
  */
 async function runWindowsInstallerUpdate(job, opts) {
   ensureDataDirs();
@@ -376,19 +380,22 @@ async function runWindowsInstallerUpdate(job, opts) {
 
   await pipeline(Readable.fromWeb(res.body), createWriteStream(installerPath));
 
-  const discard = () => {
-    try {
-      fs.unlinkSync(installerPath);
-    } catch {
-      // ignore
-    }
-  };
-
   const size = fs.statSync(installerPath).size;
   if (size < 1_000_000) {
-    discard();
+    discardDownload(installerPath);
     throw new Error(
       `Downloaded installer looks too small (${size} bytes) — aborting.`,
+    );
+  }
+
+  // plex.tv publishes a SHA-1 checksum (not SHA-256). Refuse if it is missing
+  // or does not match, then still require Authenticode from Plex, Inc.
+  job.message = "Verifying Plex installer checksum…";
+  const checksum = verifyFileSha1(installerPath, opts.checksum);
+  if (!checksum.ok) {
+    discardDownload(installerPath);
+    throw new Error(
+      `Plex installer checksum check failed (${checksum.reason}). It was deleted and NOT run.`,
     );
   }
 
@@ -397,7 +404,7 @@ async function runWindowsInstallerUpdate(job, opts) {
   job.message = "Verifying Plex installer signature…";
   const signature = await verifyInstallerSignature(installerPath, PLEX_SIGNER_PATTERN);
   if (!signature.ok) {
-    discard();
+    discardDownload(installerPath);
     throw new Error(
       `Plex installer signature check failed (${signature.reason}). It was deleted and NOT run.`,
     );
@@ -838,6 +845,7 @@ async function runUpdateJob(job, opts) {
     await runWindowsInstallerUpdate(job, {
       downloadURL: windowsUrl,
       version: plexTv.version,
+      checksum: plexTv.checksum,
     });
   } catch (err) {
     job.phase = "error";

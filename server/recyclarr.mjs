@@ -15,6 +15,11 @@ import {
   buildPendingChangesSummary,
   filterRecyclarrLogForUi,
 } from "./preview-summary.mjs";
+import {
+  discardDownload,
+  githubAssetSha256,
+  verifyFileSha256,
+} from "./installer-hash.mjs";
 
 const RELEASES_URL =
   "https://api.github.com/repos/recyclarr/recyclarr/releases/latest";
@@ -59,6 +64,12 @@ async function downloadRecyclarr() {
   if (!asset?.browser_download_url) {
     throw new Error("Could not find recyclarr-win-x64.zip in the latest release");
   }
+  const expected = githubAssetSha256(asset);
+  if (!expected) {
+    throw new Error(
+      "Recyclarr release has no published SHA-256 digest — download refused.",
+    );
+  }
 
   const zipPath = path.join(RECYCLARR_DIR, "recyclarr-win-x64.zip");
   const zipRes = await fetch(asset.browser_download_url, {
@@ -70,6 +81,14 @@ async function downloadRecyclarr() {
   }
 
   await pipeline(Readable.fromWeb(zipRes.body), createWriteStream(zipPath));
+
+  const hash = verifyFileSha256(zipPath, expected);
+  if (!hash.ok) {
+    discardDownload(zipPath);
+    throw new Error(
+      `Recyclarr download failed SHA-256 check (${hash.reason}). Zip deleted and NOT extracted.`,
+    );
+  }
 
   const zip = new AdmZip(zipPath);
   zip.extractAllTo(RECYCLARR_DIR, true);

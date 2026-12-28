@@ -47,6 +47,7 @@ Get Streams on the Plex PC via the latest [GitHub Release](https://github.com/ma
 - Repeated wrong tokens lock that client out for 5 minutes (429).
 - Client-supplied service URLs only receive stored API keys when the host is loopback, this PC, or already configured in the Hub. `ARRS_HUB_TRUST_LAN_CLIENT_URLS=1` restores "any LAN IP".
 - `npm run audit:gate` fails on high/critical dependency advisories (the Chromecast chain has no upstream fix and is explicitly accepted in `scripts/audit-gate.mjs`).
+- Downloaded installers are not run unless they match a published hash. `winget install` / `winget upgrade` let winget check its own Installer SHA256. When Companion downloads an EXE itself (winget download, GitHub, or SourceForge), it requires the GitHub or winget SHA-256 of that official file. SourceForge’s RSS only publishes MD5, so that MD5 is not treated as enough. Recyclarr zips must match the GitHub asset SHA-256. Plex publishes a SHA-1 checksum on plex.tv (not SHA-256); the Hub checks that checksum and still requires a Valid Authenticode signature from Plex, Inc.
 
 ## Developers
 

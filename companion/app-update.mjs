@@ -14,10 +14,27 @@ import path from "node:path";
 import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { getLocalAppVersions } from "./local-app-versions.mjs";
+import {
+  discardDownload,
+  firstSha256,
+  githubAssetSha256,
+  parseWingetInstallerSha256,
+  verifyFileSha256,
+} from "../server/installer-hash.mjs";
 
 const WINGET_IDS = {
   qbittorrent: "qBittorrent.qBittorrent",
-  sabnzbd: "SABnzbd.SABnzbd",
+  // Community repo id (the old SABnzbd.SABnzbd id no longer matches).
+  sabnzbd: "SABnzbdTeam.SABnzbd",
+};
+
+const WINGET_ID_FALLBACKS = {
+  sabnzbd: ["SABnzbdTeam.SABnzbd", "SABnzbd.SABnzbd"],
+};
+
+const GITHUB_REPOS = {
+  qbittorrent: "qbittorrent/qBittorrent",
+  sabnzbd: "sabnzbd/sabnzbd",
 };
 
 const LABELS = {
@@ -275,6 +292,55 @@ async function refreshWingetSource() {
   await spawnCapture(winget, ["source", "update", "--disable-interactivity"]);
 }
 
+function wingetIdsFor(appId) {
+  return WINGET_ID_FALLBACKS[appId] || [WINGET_IDS[appId]].filter(Boolean);
+}
+
+async function wingetShowSha256(packageId, version) {
+  const winget = resolveWingetPath();
+  const ver = shortVer(version);
+  const raw = await spawnCapture(winget, [
+    "show",
+    "--id",
+    packageId,
+    "-e",
+    "--accept-source-agreements",
+    "--disable-interactivity",
+    ...(ver ? ["--version", ver] : []),
+  ]);
+  return parseWingetInstallerSha256(`${raw.stdout || ""}\n${raw.message || ""}`);
+}
+
+/**
+ * Published SHA-256 for the official Windows installer.
+ * SourceForge RSS only publishes MD5, so a SourceForge download is checked
+ * against the GitHub / winget SHA-256 of the same file.
+ */
+async function publishedSha256ForApp(appId, version, extra = "") {
+  const fromExtra = firstSha256(extra);
+  if (fromExtra) return fromExtra;
+  for (const id of wingetIdsFor(appId)) {
+    const hash = await wingetShowSha256(id, version);
+    if (hash) return hash;
+  }
+  const repo = GITHUB_REPOS[appId];
+  if (!repo) return "";
+  try {
+    const asset = await githubSetup(repo, version);
+    return firstSha256(asset.sha256, githubAssetSha256(asset));
+  } catch {
+    return "";
+  }
+}
+
+function assertVerifiedInstaller(filePath, expected, label) {
+  const verdict = verifyFileSha256(filePath, expected);
+  if (!verdict.ok) {
+    discardDownload(filePath);
+    throw new Error(`${label} was deleted and NOT run: ${verdict.reason}`);
+  }
+}
+
 async function runWinget(mode, packageId, { elevated = false, version = null } = {}) {
   const winget = resolveWingetPath();
   const args = wingetArgs(mode, packageId, {
@@ -371,7 +437,7 @@ async function downloadToTemp(url, filename) {
 }
 
 /** Prefer winget's own downloader (uses Windows cert store), then run the EXE. */
-async function wingetDownloadAndInstall(packageId, version) {
+async function wingetDownloadAndInstall(appId, packageId, version) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arrs-hub-winget-dl-"));
   const winget = resolveWingetPath();
   const ver = shortVer(version);
@@ -418,7 +484,11 @@ async function wingetDownloadAndInstall(packageId, version) {
   }
   try {
     assertWindowsExe(setup);
+    const expected = await publishedSha256ForApp(appId, version);
+    assertVerifiedInstaller(setup, expected, `${LABELS[appId] || appId} winget download`);
     return await runSilentInstaller(setup);
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
   } finally {
     try {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -479,7 +549,10 @@ export function githubReleaseApiUrls(repo, version) {
   const base = `https://api.github.com/repos/${repo}/`;
   const ver = shortVer(version);
   if (!ver) return [`${base}releases/latest`];
-  return [`${base}releases/tags/${ver}`, `${base}releases/tags/v${ver}`];
+  const urls = [`${base}releases/tags/${ver}`, `${base}releases/tags/v${ver}`];
+  // qBittorrent tags Windows builds as release-X.Y.Z
+  if (/qBittorrent/i.test(repo)) urls.unshift(`${base}releases/tags/release-${ver}`);
+  return urls;
 }
 
 /** Pick a Windows x64 setup EXE from GitHub release assets. */
@@ -490,6 +563,7 @@ export function pickWindowsSetupAsset(assets = []) {
       const name = String(a?.name || "");
       const url = String(a?.browser_download_url || "");
       if (!url || !/\.exe$/i.test(name)) return null;
+      if (/\.asc$/i.test(name) || /_lt12_/i.test(name)) return null;
       if (/debug|symbols|pdb|arm|win32|x86(?!_64)/i.test(name) && !/x64|win64|64bit|64-bit/i.test(name)) {
         return null;
       }
@@ -497,7 +571,7 @@ export function pickWindowsSetupAsset(assets = []) {
       if (/setup|installer|win64|x64|64/i.test(name)) score += 5;
       if (/qbittorrent|sabnzbd/i.test(name)) score += 2;
       if (/portable/i.test(name)) score -= 3;
-      return { name, url, score };
+      return { name, url, score, sha256: githubAssetSha256(a), digest: a?.digest || "" };
     })
     .filter(Boolean)
     .sort((a, b) => b.score - a.score);
@@ -557,8 +631,10 @@ async function runGithubInstallerFallback(appId, targetVersion) {
   if (!repo) return { ok: false, message: `No GitHub fallback for ${appId}` };
   try {
     const asset = await githubSetup(repo, targetVersion);
+    const expected = await publishedSha256ForApp(appId, targetVersion, asset.sha256);
     const exe = await downloadToTemp(asset.url, asset.name);
     try {
+      assertVerifiedInstaller(exe, expected, `${LABELS[appId] || appId} GitHub installer`);
       return await runSilentInstaller(exe);
     } finally {
       try {
@@ -577,6 +653,14 @@ async function runSourceForgeQbitFallback(version) {
   if (!asset) {
     return { ok: false, message: "No qBittorrent version for SourceForge download" };
   }
+  const expected = await publishedSha256ForApp("qbittorrent", version);
+  if (!expected) {
+    return {
+      ok: false,
+      message:
+        "SourceForge RSS only publishes MD5; no GitHub/winget SHA-256 was available for this qBittorrent installer, so it was not downloaded.",
+    };
+  }
   const urls = [asset.url, asset.altUrl].filter(Boolean);
   /** @type {string[]} */
   const errors = [];
@@ -584,6 +668,7 @@ async function runSourceForgeQbitFallback(version) {
     try {
       const exe = await downloadToTemp(url, asset.name);
       try {
+        assertVerifiedInstaller(exe, expected, "qBittorrent SourceForge installer");
         return await runSilentInstaller(exe);
       } finally {
         try {
@@ -648,8 +733,19 @@ async function finalizeSuccess(appId, label, targetVersion, result) {
  * @param {string} appId
  * @param {{ targetVersion?: string|null }} [opts]
  */
+async function runWingetForApp(appId, mode, opts = {}) {
+  let last = { ok: false, message: "No winget package id configured" };
+  for (const packageId of wingetIdsFor(appId)) {
+    last = await runWinget(mode, packageId, opts);
+    if (last.ok) return { ...last, packageId };
+    if (!/no package found/i.test(String(last.message || ""))) {
+      return { ...last, packageId };
+    }
+  }
+  return { ...last, packageId: wingetIdsFor(appId)[0] };
+}
+
 async function upgradeApp(appId, opts = {}) {
-  const packageId = WINGET_IDS[appId];
   const label = LABELS[appId] || appId;
   const targetVersion = shortVer(opts.targetVersion) || null;
   const progress = (msg) => setJobProgress(appId, msg);
@@ -667,14 +763,15 @@ async function upgradeApp(appId, opts = {}) {
       : `Trying winget upgrade for ${label}…`,
   );
   // Upgrade without pinning version first — winget often rejects --version on upgrade.
-  let result = await runWinget("upgrade", packageId);
+  // winget itself checks InstallerSha256 before running the package.
+  let result = await runWingetForApp(appId, "upgrade");
   if (result.ok && !(result.alreadyCurrent && (await localStillBehind(appId, targetVersion)))) {
     return finalizeSuccess(appId, label, targetVersion, result);
   }
 
   const forceVersion = targetVersion || undefined;
   progress(`Trying winget install${forceVersion ? ` v${forceVersion}` : ""}…`);
-  result = await runWinget("install", packageId, { version: forceVersion });
+  result = await runWingetForApp(appId, "install", { version: forceVersion });
   if (result.ok && !(result.alreadyCurrent && (await localStillBehind(appId, targetVersion)))) {
     return finalizeSuccess(appId, label, targetVersion, result);
   }
@@ -682,7 +779,7 @@ async function upgradeApp(appId, opts = {}) {
   progress(
     `Asking for admin (UAC on this PC) to install ${label}${forceVersion ? ` v${forceVersion}` : ""}…`,
   );
-  result = await runWinget("install", packageId, {
+  result = await runWingetForApp(appId, "install", {
     elevated: true,
     version: forceVersion,
   });
@@ -695,12 +792,28 @@ async function upgradeApp(appId, opts = {}) {
   }
 
   progress(`Downloading ${label} installer via winget…`);
-  let fallback = await wingetDownloadAndInstall(packageId, forceVersion);
-  if (fallback.ok) {
+  let fallback = { ok: false, message: "" };
+  for (const packageId of wingetIdsFor(appId)) {
+    fallback = await wingetDownloadAndInstall(appId, packageId, forceVersion);
+    if (fallback.ok) {
+      return finalizeSuccess(appId, label, targetVersion, {
+        message: `${fallback.message} via winget download`,
+      });
+    }
+    if (!/no package found/i.test(String(fallback.message || ""))) break;
+  }
+
+  progress(`Downloading ${label} from GitHub…`);
+  const gh = await runGithubInstallerFallback(appId, targetVersion);
+  if (gh.ok) {
     return finalizeSuccess(appId, label, targetVersion, {
-      message: `${fallback.message} via winget download`,
+      message: `${gh.message} via vendor installer`,
     });
   }
+  fallback = {
+    ok: false,
+    message: [fallback.message, gh.message].filter(Boolean).join(" | "),
+  };
 
   if (appId === "qbittorrent") {
     progress(`Downloading qBittorrent from SourceForge…`);
@@ -713,18 +826,6 @@ async function upgradeApp(appId, opts = {}) {
     fallback = {
       ok: false,
       message: [fallback.message, sf.message].filter(Boolean).join(" | "),
-    };
-  } else {
-    progress(`Downloading ${label} from GitHub…`);
-    const gh = await runGithubInstallerFallback(appId, targetVersion);
-    if (gh.ok) {
-      return finalizeSuccess(appId, label, targetVersion, {
-        message: `${gh.message} via vendor installer`,
-      });
-    }
-    fallback = {
-      ok: false,
-      message: [fallback.message, gh.message].filter(Boolean).join(" | "),
     };
   }
 

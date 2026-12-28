@@ -104,3 +104,31 @@ test("githubReleaseApiUrls pins SAB to a tag and never uses latest", () => {
     "https://api.github.com/repos/sabnzbd/sabnzbd/releases/latest",
   ]);
 });
+
+test("githubReleaseApiUrls tries qBittorrent release- tags first", () => {
+  assert.deepEqual(githubReleaseApiUrls("qbittorrent/qBittorrent", "5.3.2"), [
+    "https://api.github.com/repos/qbittorrent/qBittorrent/releases/tags/release-5.3.2",
+    "https://api.github.com/repos/qbittorrent/qBittorrent/releases/tags/5.3.2",
+    "https://api.github.com/repos/qbittorrent/qBittorrent/releases/tags/v5.3.2",
+  ]);
+});
+
+test("pickWindowsSetupAsset skips qBittorrent lt12 and signature files", () => {
+  const pick = pickWindowsSetupAsset([
+    {
+      name: "qbittorrent_5.3.2_lt12_x64_setup.exe",
+      browser_download_url: "https://x/lt12.exe",
+    },
+    {
+      name: "qbittorrent_5.3.2_x64_setup.exe.asc",
+      browser_download_url: "https://x/setup.exe.asc",
+    },
+    {
+      name: "qbittorrent_5.3.2_x64_setup.exe",
+      browser_download_url: "https://x/setup.exe",
+      digest: "sha256:" + "ab".repeat(32),
+    },
+  ]);
+  assert.equal(pick?.name, "qbittorrent_5.3.2_x64_setup.exe");
+  assert.equal(pick?.sha256, "ab".repeat(32));
+});
