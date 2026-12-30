@@ -46,6 +46,16 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     color: "#ffc230",
   },
   {
+    id: "bookarr",
+    name: "Bookarr",
+    description: "Ebooks, audiobooks, and comics",
+    category: "media-management",
+    defaultUrl: "http://localhost:8299",
+    defaultRemoteUrl: `${REMOTE_HOST}:8299`,
+    icon: SERVICE_ICONS.bookarr,
+    color: "#e0913a",
+  },
+  {
     id: "calibre",
     name: "Calibre",
     description: "Ebook library and content server",

@@ -22,6 +22,7 @@ export function defaultIntegrationsSettings() {
     arr: {
       lidarr: { apiKey: "" },
       readarr: { apiKey: "" },
+      bookarr: { apiKey: "" },
       prowlarr: { apiKey: "" },
       bazarr: { apiKey: "" },
       whisparr: { apiKey: "" },

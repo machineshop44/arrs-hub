@@ -32,6 +32,7 @@ export const DEFAULT_WINDOWS_SERVICES = {
   calibre: "",
   whisparr: "Whisparr",
   ytarr: "",
+  bookarr: "",
   flaresolverr: "",
   "trash-guides": "",
 };
@@ -58,6 +59,7 @@ export const DEFAULT_PROCESS_NAMES = {
   drivepool: ["DrivePool.Service.Native", "DrivePool.Service"],
   "stablebit-scanner": ["Scanner.Service.Native", "Scanner.Service"],
   ytarr: ["ytarr"],
+  bookarr: ["Bookarr"],
 };
 
 function userProfileDir() {
@@ -92,6 +94,7 @@ export function getDefaultExePaths() {
     tautulli: path.join(localAppData, "Tautulli", "Tautulli.exe"),
     // ytarr Inno Setup default: {localappdata}\Programs\ytarr\ytarr.exe
     ytarr: path.join(localAppData, "Programs", "ytarr", "ytarr.exe"),
+    bookarr: path.join(localAppData, "Programs", "Bookarr", "Bookarr.exe"),
     qbittorrent: DOWNLOAD_CLIENT_EXE_PATHS.qbittorrent,
     sabnzbd: DOWNLOAD_CLIENT_EXE_PATHS.sabnzbd,
     fileflows: path.join(
@@ -130,11 +133,12 @@ function defaultServiceWatch(id, windowsService) {
   return {
     monitor:
       Boolean(windowsService) ||
-      ["sonarr", "radarr", "prowlarr", "flaresolverr", "ytarr"].includes(id),
+      ["sonarr", "radarr", "prowlarr", "flaresolverr", "ytarr", "bookarr"].includes(id),
     autoRestart: Boolean(windowsService),
     windowsService,
     exePath: defaults[id] ?? "",
-    exeArgs: "",
+    // Bookarr.exe opens a browser tab unless told not to.
+    exeArgs: id === "bookarr" ? "--no-browser" : "",
     exeCwd: "",
     restartPcId: "",
     processNames: DEFAULT_PROCESS_NAMES[id] ? [...DEFAULT_PROCESS_NAMES[id]] : [],

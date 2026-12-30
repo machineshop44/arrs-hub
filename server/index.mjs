@@ -64,6 +64,7 @@ import {
   searchOmbiRequests,
   submitOmbiRequest,
 } from "./activity.mjs";
+import { requestBookarr, searchBookarr } from "./bookarr.mjs";
 import { getChipAppVersions } from "./app-versions.mjs";
 import { collectProblems } from "./problems.mjs";
 import {
@@ -783,6 +784,41 @@ app.post("/api/activity/ombi/request", async (req, res) => {
   } catch (err) {
     const status = Number(err?.status) || 500;
     res.status(status).json({ error: err.message || String(err) });
+  }
+});
+
+function sendBookarrError(res, err) {
+  const status = Number(err?.status) || 500;
+  res.status(status).json({ error: err.message || String(err), code: err?.code });
+}
+
+app.post("/api/activity/bookarr/search", async (req, res) => {
+  try {
+    res.json(
+      await searchBookarr({
+        query: req.body?.query,
+        resolver: serviceUrlResolverForRequest(req),
+      }),
+    );
+  } catch (err) {
+    sendBookarrError(res, err);
+  }
+});
+
+app.post("/api/activity/bookarr/request", async (req, res) => {
+  try {
+    res.json(
+      await requestBookarr({
+        title: req.body?.title,
+        authors: req.body?.authors,
+        medium: req.body?.medium,
+        olid: req.body?.olid,
+        downloadNow: req.body?.downloadNow === true,
+        resolver: serviceUrlResolverForRequest(req),
+      }),
+    );
+  } catch (err) {
+    sendBookarrError(res, err);
   }
 });
 

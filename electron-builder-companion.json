@@ -16,6 +16,7 @@
     "server/lan-utils.mjs",
     "server/surfshark-status.mjs",
     "server/installer-hash.mjs",
+    "server/launch-policy.mjs",
     "package.json",
     "!desktop/**/*",
     "!server/index.mjs",
@@ -36,6 +37,7 @@
     "server/lan-utils.mjs",
     "server/surfshark-status.mjs",
     "server/installer-hash.mjs",
+    "server/launch-policy.mjs",
     "package.json",
     "**/node_modules/**/*"
   ],

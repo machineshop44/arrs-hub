@@ -14,6 +14,9 @@ export const ARR_API_APP_IDS = [
   "whisparr",
 ];
 
+// Bookarr keeps its key here too, but is not a Servarr app, so it stays out of ARR_API_APP_IDS.
+const CREDENTIAL_APP_IDS = [...ARR_API_APP_IDS, "bookarr"];
+
 function pickSecret(incoming, current) {
   if (typeof incoming !== "string") return current;
   const trimmed = incoming.trim();
@@ -31,7 +34,7 @@ function maskKey(key) {
 /** @param {string} id */
 export function getArrApiKey(id) {
   const appId = String(id || "").trim();
-  if (!ARR_API_APP_IDS.includes(appId)) return "";
+  if (!CREDENTIAL_APP_IDS.includes(appId)) return "";
   if (appId === "sonarr" || appId === "radarr") {
     const sync = loadSyncSettings();
     return String(sync[appId]?.apiKey || "").trim();
@@ -45,7 +48,7 @@ export function publicArrCredentials() {
   const integrations = loadIntegrationsSettings();
   /** @type {Record<string, { apiKeySet: boolean }>} */
   const out = {};
-  for (const id of ARR_API_APP_IDS) {
+  for (const id of CREDENTIAL_APP_IDS) {
     let key = "";
     if (id === "sonarr") key = sync.sonarr?.apiKey || "";
     else if (id === "radarr") key = sync.radarr?.apiKey || "";
@@ -80,7 +83,7 @@ export function updateArrCredentials(patch = {}) {
   const integrations = loadIntegrationsSettings();
   const arr = { ...(integrations.arr || {}) };
   let arrDirty = false;
-  for (const id of ARR_API_APP_IDS) {
+  for (const id of CREDENTIAL_APP_IDS) {
     if (id === "sonarr" || id === "radarr") continue;
     if (patch[id] === undefined) continue;
     const prev = arr[id]?.apiKey || "";
@@ -101,7 +104,7 @@ export function maskedArrCredentialsForDisplay() {
   const integrations = loadIntegrationsSettings();
   /** @type {Record<string, { apiKey: string, apiKeySet: boolean }>} */
   const out = {};
-  for (const id of ARR_API_APP_IDS) {
+  for (const id of CREDENTIAL_APP_IDS) {
     let key = "";
     if (id === "sonarr") key = sync.sonarr?.apiKey || "";
     else if (id === "radarr") key = sync.radarr?.apiKey || "";

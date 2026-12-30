@@ -20,6 +20,7 @@ const ARR_API_IDS = new Set([
   "radarr",
   "lidarr",
   "readarr",
+  "bookarr",
   "prowlarr",
   "bazarr",
   "whisparr",
@@ -39,6 +40,7 @@ const EXE_PLACEHOLDERS: Record<string, string> = {
   ombi: "C:\\Program Files\\Ombi\\Ombi.exe",
   flaresolverr: "C:\\Program Files\\FlareSolverr\\FlareSolverr.exe",
   ytarr: "C:\\Users\\…\\AppData\\Local\\Programs\\ytarr\\ytarr.exe",
+  bookarr: "C:\\Users\\…\\AppData\\Local\\Programs\\Bookarr\\Bookarr.exe",
 };
 
 function newPcId() {

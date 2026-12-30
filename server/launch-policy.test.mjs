@@ -26,6 +26,14 @@ describe("launch policy: executables", () => {
     ]) {
       assert.equal(validateLaunch({ id, exePath }).ok, true, `${id} ${exePath}`);
     }
+    assert.equal(
+      validateLaunch({
+        id: "bookarr",
+        exePath: "C:\\Users\\someone\\AppData\\Local\\Programs\\Bookarr\\Bookarr.exe",
+        exeArgs: "--no-browser",
+      }).ok,
+      true,
+    );
   });
 
   it("rejects arbitrary programs, shells and interpreters", () => {

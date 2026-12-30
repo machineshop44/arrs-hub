@@ -2,6 +2,7 @@ import sonarr from "./sonarr.svg";
 import radarr from "./radarr.svg";
 import lidarr from "./lidarr.svg";
 import readarr from "./readarr.svg";
+import bookarr from "./bookarr.png";
 import calibre from "./calibre.png";
 import prowlarr from "./prowlarr.svg";
 import flaresolverr from "./flaresolverr.png";
@@ -26,6 +27,7 @@ export const SERVICE_ICONS: Record<string, string> = {
   radarr,
   lidarr,
   readarr,
+  bookarr,
   calibre,
   prowlarr,
   flaresolverr,

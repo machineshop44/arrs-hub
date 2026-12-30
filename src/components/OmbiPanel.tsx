@@ -3,8 +3,9 @@ import { useModalBackdropClose } from "../hooks/useModalBackdropClose";
 import type { ConnectionMode, ServiceConfig } from "../types";
 import { getServiceUrl } from "../types";
 import { SERVICE_ICONS } from "../assets/icons";
+import { BookarrSearch } from "./BookarrSearch";
 
-export type OmbiSearchMode = "media" | "music";
+export type OmbiSearchMode = "media" | "music" | "books";
 
 export type OmbiSearchHit = {
   key: string;
@@ -49,6 +50,7 @@ interface OmbiPanelProps {
 const MODE_OPTIONS: { id: OmbiSearchMode; label: string }[] = [
   { id: "media", label: "Movies & TV" },
   { id: "music", label: "Music" },
+  { id: "books", label: "Books & Comics" },
 ];
 
 function urlMap(
@@ -114,6 +116,14 @@ export function OmbiPanel({
   const ombiWebUrl = ombiService
     ? getServiceUrl(ombiService, connectionMode)
     : null;
+  const bookarrService = useMemo(
+    () => services.find((s) => s.id === "bookarr"),
+    [services],
+  );
+  const bookarrWebUrl = bookarrService
+    ? getServiceUrl(bookarrService, connectionMode)
+    : null;
+  const booksMode = mode === "books";
   const urls = useMemo(
     () => urlMap(services, connectionMode),
     [services, connectionMode],
@@ -343,7 +353,8 @@ export function OmbiPanel({
               <h2 id="ombi-panel-title">Ombi Search &amp; Request</h2>
               <p className="streams-summary">
                 Movies &amp; TV share one search. Pick seasons + root folder
-                before sending. Music searches Lidarr albums.
+                before sending. Music searches Lidarr albums. Books &amp; Comics
+                go to Bookarr.
               </p>
             </div>
           </div>
@@ -369,7 +380,7 @@ export function OmbiPanel({
         </header>
 
         <div className="settings-body">
-          {configured === false && (
+          {configured === false && !booksMode && (
             <div className="sync-alert sync-alert-err">
               Ombi Home URL + API key required (Port Watch / Apps monitoring —
               same key as Ombi → Settings → Configuration → General).
@@ -407,16 +418,35 @@ export function OmbiPanel({
                 {opt.label}
               </button>
             ))}
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={openOmbiWeb}
-              disabled={!ombiWebUrl}
-            >
-              Open Ombi web
-            </button>
+            {booksMode ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  if (bookarrWebUrl) {
+                    window.open(bookarrWebUrl, "_blank", "noopener,noreferrer");
+                  }
+                }}
+                disabled={!bookarrWebUrl}
+              >
+                Open Bookarr web
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={openOmbiWeb}
+                disabled={!ombiWebUrl}
+              >
+                Open Ombi web
+              </button>
+            )}
           </div>
 
+          {booksMode ? (
+            <BookarrSearch urls={urls} query={query} onQueryChange={setQuery} />
+          ) : (
+          <>
           <form
             className="ombi-search-row"
             onSubmit={(e) => {
@@ -512,6 +542,8 @@ export function OmbiPanel({
               );
             })}
           </ul>
+          </>
+          )}
         </div>
       </div>
 
