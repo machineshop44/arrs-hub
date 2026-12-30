@@ -1672,6 +1672,8 @@ export function DashboardStatus({
                         "fileflows-node",
                         "fileflows",
                         "surfshark",
+                        "media-home",
+                        "bookarr",
                       ]
                         .map((id) => byId.get(id))
                         .filter(
@@ -1687,6 +1689,8 @@ export function DashboardStatus({
                                 "fileflows-node",
                                 "fileflows",
                                 "surfshark",
+                                "media-home",
+                                "bookarr",
                               ].includes(app.id),
                           ),
                         );

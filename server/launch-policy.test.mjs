@@ -34,6 +34,14 @@ describe("launch policy: executables", () => {
       }).ok,
       true,
     );
+    assert.equal(
+      validateLaunch({
+        id: "media-home",
+        exePath: "C:\\Users\\someone\\AppData\\Local\\Programs\\Media Home\\Media Home.exe",
+        exeArgs: "--background",
+      }).ok,
+      true,
+    );
   });
 
   it("rejects arbitrary programs, shells and interpreters", () => {

@@ -16,6 +16,7 @@ import {
   updateIntegrationsSettings,
 } from "./integrations.mjs";
 import { restartWatchLoop } from "./watchdog.mjs";
+import { isLocalAppId } from "./local-app-health.mjs";
 
 const COMPANION_SERVICE_IDS = [
   "qbittorrent",
@@ -264,6 +265,20 @@ export function registerCompanionPeer(payload) {
 
   for (const svc of serviceList) {
     const id = String(svc?.id || "").trim();
+    if (isLocalAppId(id)) {
+      // Media Home / Bookarr usually live on the Hub PC. Only take Companion's
+      // launch path when the owner assigned the app to this Companion.
+      const current = services[id];
+      const exePath = String(svc?.exePath || "").trim();
+      if (
+        current?.restartPcId === pcId &&
+        isSafeWindowsPath(exePath) &&
+        validateLaunch({ id, exePath, exeArgs: current.exeArgs || "" }).ok
+      ) {
+        services[id] = { ...current, exePath };
+      }
+      continue;
+    }
     if (!COMPANION_SERVICE_IDS.includes(id)) continue;
 
     const base = services[id] ?? {

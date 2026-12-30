@@ -1,4 +1,5 @@
 import { getArrApiKey } from "./arr-api-keys.mjs";
+import { loadWatchdogSettings } from "./watchdog-store.mjs";
 
 export const DEFAULT_BOOKARR_URL = "http://127.0.0.1:8299";
 
@@ -53,6 +54,20 @@ export function bookarrBaseUrl(resolver) {
   return (resolved || DEFAULT_BOOKARR_URL).replace(/\/+$/, "");
 }
 
+function unreachableMessage(base) {
+  let onCompanion = false;
+  try {
+    onCompanion = Boolean(loadWatchdogSettings().services?.bookarr?.restartPcId);
+  } catch {
+    onCompanion = false;
+  }
+  const loopback = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(base);
+  if (onCompanion && loopback) {
+    return "Bookarr runs on the Downloader PC. Set Bookarr’s Home URL to that PC’s LAN address so Hub can reach it.";
+  }
+  return `Could not reach Bookarr at ${base}. Is Bookarr running?`;
+}
+
 function client({ resolver, apiKey = getArrApiKey("bookarr"), fetchImpl = fetch }) {
   const key = String(apiKey || "").trim();
   if (!key) {
@@ -77,7 +92,7 @@ function client({ resolver, apiKey = getArrApiKey("bookarr"), fetchImpl = fetch 
       });
     } catch (err) {
       if (err?.name === "TimeoutError") throw fail("Bookarr took too long to answer.", 504);
-      throw fail(`Could not reach Bookarr at ${base}. Is Bookarr running?`, 502);
+      throw fail(unreachableMessage(base), 502);
     }
     let json = null;
     try {

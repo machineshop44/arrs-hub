@@ -194,6 +194,7 @@ export async function requestCompanionServiceStatus(baseUrl, apiKey, serviceCfg)
         exeCwd: serviceCfg.exeCwd || "",
         processHints: serviceCfg.processHints || [],
         processNames: serviceCfg.processNames || [],
+        port: Number(serviceCfg.port) || undefined,
       }),
       // Companion's own PowerShell checks may take up to ~25s.
       signal: AbortSignal.timeout(35000),

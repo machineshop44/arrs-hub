@@ -215,9 +215,11 @@ export function loadHubServiceUrls() {
   try {
     const integrations = loadIntegrationsSettings();
     const intDefaults = defaultIntegrationsSettings();
-    for (const id of ["qbittorrent", "sabnzbd", "ombi"]) {
+    for (const id of ["qbittorrent", "sabnzbd", "ombi", "bookarr"]) {
       const url = normalizeServiceBase(integrations[id]?.baseUrl);
       if (parseHttpUrl(url)) {
+        // Bookarr's URL is edited on its dashboard card, so keep the Port Watch target.
+        if (id === "bookarr" && urls[id]) continue;
         urls[id] = url;
         defaults[id] = intDefaults[id]?.baseUrl || "";
         addKnown(url);

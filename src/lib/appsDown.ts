@@ -1,5 +1,5 @@
 import type { ConnectionMode, ServiceConfig } from "../types";
-import { getServiceUrl, isLocalServiceProbe } from "../types";
+import { getServiceUrl, isLocalAppId, isLocalServiceProbe } from "../types";
 import type {
   PcWatchSummary,
   ServiceHealth,
@@ -43,6 +43,7 @@ function machineFor(
   const companionOnly =
     id === "fileflows-node" ||
     id === "surfshark" ||
+    (isLocalAppId(id) && Boolean(String(watchServices[id]?.restartPcId || "").trim())) ||
     String(url || "").toLowerCase().startsWith("companion:");
   if (companionOnly) {
     const pcId = String(watchServices[id]?.restartPcId || "");

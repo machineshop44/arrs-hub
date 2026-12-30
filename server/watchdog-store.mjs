@@ -33,6 +33,7 @@ export const DEFAULT_WINDOWS_SERVICES = {
   whisparr: "Whisparr",
   ytarr: "",
   bookarr: "",
+  "media-home": "",
   flaresolverr: "",
   "trash-guides": "",
 };
@@ -60,6 +61,12 @@ export const DEFAULT_PROCESS_NAMES = {
   "stablebit-scanner": ["Scanner.Service.Native", "Scanner.Service"],
   ytarr: ["ytarr"],
   bookarr: ["Bookarr"],
+  "media-home": ["Media Home"],
+};
+
+const DEFAULT_EXE_ARGS = {
+  bookarr: "--no-browser",
+  "media-home": "--background",
 };
 
 function userProfileDir() {
@@ -95,6 +102,7 @@ export function getDefaultExePaths() {
     // ytarr Inno Setup default: {localappdata}\Programs\ytarr\ytarr.exe
     ytarr: path.join(localAppData, "Programs", "ytarr", "ytarr.exe"),
     bookarr: path.join(localAppData, "Programs", "Bookarr", "Bookarr.exe"),
+    "media-home": path.join(localAppData, "Programs", "Media Home", "Media Home.exe"),
     qbittorrent: DOWNLOAD_CLIENT_EXE_PATHS.qbittorrent,
     sabnzbd: DOWNLOAD_CLIENT_EXE_PATHS.sabnzbd,
     fileflows: path.join(
@@ -133,12 +141,12 @@ function defaultServiceWatch(id, windowsService) {
   return {
     monitor:
       Boolean(windowsService) ||
-      ["sonarr", "radarr", "prowlarr", "flaresolverr", "ytarr", "bookarr"].includes(id),
+      ["sonarr", "radarr", "prowlarr", "flaresolverr", "ytarr", "bookarr", "media-home"].includes(id),
     autoRestart: Boolean(windowsService),
     windowsService,
     exePath: defaults[id] ?? "",
-    // Bookarr.exe opens a browser tab unless told not to.
-    exeArgs: id === "bookarr" ? "--no-browser" : "",
+    // Restart these without popping a browser or window.
+    exeArgs: DEFAULT_EXE_ARGS[id] ?? "",
     exeCwd: "",
     restartPcId: "",
     processNames: DEFAULT_PROCESS_NAMES[id] ? [...DEFAULT_PROCESS_NAMES[id]] : [],
@@ -204,7 +212,10 @@ export function loadWatchdogSettings() {
       ...base,
       ...cfg,
       exePath,
-      exeArgs: typeof cfg.exeArgs === "string" ? cfg.exeArgs : "",
+      exeArgs:
+        (typeof cfg.exeArgs === "string" ? cfg.exeArgs : "") ||
+        DEFAULT_EXE_ARGS[id] ||
+        "",
       exeCwd: typeof cfg.exeCwd === "string" ? cfg.exeCwd : "",
       processNames:
         Array.isArray(cfg.processNames) && cfg.processNames.length

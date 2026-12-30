@@ -50,6 +50,11 @@ export function getServiceUrl(
   return service.defaultUrl;
 }
 
+/** Apps that listen on their own PC by default (Media Home, Bookarr). */
+export function isLocalAppId(id: string): boolean {
+  return id === "media-home" || id === "bookarr";
+}
+
 /** Hub-PC Windows service with no web UI (e.g. StableBit DrivePool / Scanner). */
 export function isLocalServiceProbe(service: ServiceConfig): boolean {
   return [service.homeUrl, service.defaultUrl].some((url) =>

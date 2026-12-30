@@ -41,6 +41,7 @@ const EXE_PLACEHOLDERS: Record<string, string> = {
   flaresolverr: "C:\\Program Files\\FlareSolverr\\FlareSolverr.exe",
   ytarr: "C:\\Users\\…\\AppData\\Local\\Programs\\ytarr\\ytarr.exe",
   bookarr: "C:\\Users\\…\\AppData\\Local\\Programs\\Bookarr\\Bookarr.exe",
+  "media-home": "C:\\Users\\…\\AppData\\Local\\Programs\\Media Home\\Media Home.exe",
 };
 
 function newPcId() {

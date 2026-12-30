@@ -137,6 +137,12 @@ export async function getLocalAppVersions() {
   const qbitExe = firstExistingPath(qbitExeCandidates());
   const sabExe = firstExistingPath(sabExeCandidates());
   const surfExe = firstExistingPath(surfsharkExeCandidates());
+  const mediaHomeExe = firstExistingPath([
+    path.join(localAppData(), "Programs", "Media Home", "Media Home.exe"),
+  ]);
+  const bookarrExe = firstExistingPath([
+    path.join(localAppData(), "Programs", "Bookarr", "Bookarr.exe"),
+  ]);
 
   const [
     fileflowsNodeVersion,
@@ -144,12 +150,16 @@ export async function getLocalAppVersions() {
     qbitVersion,
     sabVersion,
     surfVersion,
+    mediaHomeVersion,
+    bookarrVersion,
   ] = await Promise.all([
     readWindowsFileVersion(nodeDll),
     readWindowsFileVersion(serverDll),
     readWindowsFileVersion(qbitExe),
     readWindowsFileVersion(sabExe),
     readWindowsFileVersion(surfExe),
+    readWindowsFileVersion(mediaHomeExe),
+    readWindowsFileVersion(bookarrExe),
   ]);
 
   /** @type {Array<{id:string,label:string,version:string|null,path:string|null}>} */
@@ -190,6 +200,22 @@ export async function getLocalAppVersions() {
       label: "Surfshark",
       version: surfVersion,
       path: surfExe || null,
+    });
+  }
+  if (mediaHomeExe || mediaHomeVersion) {
+    apps.push({
+      id: "media-home",
+      label: "Media Home",
+      version: mediaHomeVersion,
+      path: mediaHomeExe || null,
+    });
+  }
+  if (bookarrExe || bookarrVersion) {
+    apps.push({
+      id: "bookarr",
+      label: "Bookarr",
+      version: bookarrVersion,
+      path: bookarrExe || null,
     });
   }
 

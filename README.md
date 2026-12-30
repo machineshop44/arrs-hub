@@ -108,6 +108,8 @@ Use **Auto** (default) to pick Home vs Remote from your network. Remote URLs are
 
 Sonarr, Radarr, Lidarr, Readarr, Bookarr, Whisparr, Prowlarr, qBittorrent, SABnzbd, Ombi, Overseerr, Tautulli, FileFlows, Bazarr, and Plex — each with the correct default port pre-filled. Toggle unused apps off in Settings.
 
+Media Home (port 8789) is also available and starts turned off; enable it in Settings. If Media Home or Bookarr runs on the Downloader PC, set **Restart on** to that PC in Port Watch and Companion will check and restart it.
+
 ### Books & Comics (Bookarr)
 
 The Ombi Search & Request panel has a **Books & Comics** tab that sends ebooks, audiobooks, and comics to Bookarr. Paste Bookarr's API key (Bookarr → Settings → General) the first time you use it, or save it under Bookarr in Settings. For the Remote URL to work, Bookarr must listen beyond `127.0.0.1` and list your remote host in `allowed_hosts`.

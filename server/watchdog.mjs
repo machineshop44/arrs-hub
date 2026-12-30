@@ -28,6 +28,7 @@ import {
   restartServiceOrExe,
 } from "./restart-windows.mjs";
 import { windowsServiceExists } from "./fileflows-launch.mjs";
+import { checkLocalAppHealth, isLocalAppId } from "./local-app-health.mjs";
 
 /**
  * @typedef {object} WatchTarget
@@ -47,6 +48,10 @@ function wantsCompanionProbe(target, serviceCfg) {
   if (url.startsWith("companion:")) return true;
   if (String(target?.id || "") === "fileflows-node") return true;
   if (String(target?.id || "") === "surfshark") return true;
+  // Media Home / Bookarr listen on their own PC, so ask Companion when assigned there.
+  if (isLocalAppId(target?.id) && String(serviceCfg?.restartPcId || "").trim()) {
+    return true;
+  }
   // No TCP URL but Companion restart PC is set - ask Companion.
   if (!hostPortFromUrl(target?.url) && String(serviceCfg?.restartPcId || "").trim()) {
     return true;
@@ -775,6 +780,7 @@ async function probeViaCompanion(target, serviceCfg, settings) {
       exeArgs: serviceCfg.exeArgs,
       exeCwd: serviceCfg.exeCwd,
       processHints: hints,
+      port: isLocalAppId(target.id) ? hostPortFromUrl(target.url)?.port : undefined,
     },
   );
 
@@ -863,7 +869,10 @@ async function checkOneInner(target) {
       inStartupGrace ? 5000 : 2500,
     );
     if (result.up) {
-      const web = await checkHttpAlive(target.url, webUiTimeoutMs(target, inStartupGrace));
+      const timeout = webUiTimeoutMs(target, inStartupGrace);
+      const web = isLocalAppId(target.id)
+        ? await checkLocalAppHealth(target.id, target.url, timeout)
+        : await checkHttpAlive(target.url, timeout);
       result = {
         up: web.up,
         latencyMs: web.up ? (result.latencyMs ?? web.latencyMs ?? null) : null,
@@ -1162,7 +1171,7 @@ export async function runWatchCycle() {
   for (const [id, cfg] of Object.entries(settings.services || {})) {
     if (checked.has(id)) continue;
     if (!cfg?.monitor || !String(cfg.restartPcId || "").trim()) continue;
-    if (id !== "fileflows-node" && id !== "surfshark") continue;
+    if (id !== "fileflows-node" && id !== "surfshark" && !isLocalAppId(id)) continue;
     snapshot.push({
       id,
       name:
@@ -1170,7 +1179,11 @@ export async function runWatchCycle() {
           ? "FileFlows Node"
           : id === "surfshark"
             ? "Surfshark"
-            : id,
+            : id === "media-home"
+              ? "Media Home"
+              : id === "bookarr"
+                ? "Bookarr"
+                : id,
       url: COMPANION_PROBE_URL,
       mode: "home",
       allowRestart: id !== "surfshark",

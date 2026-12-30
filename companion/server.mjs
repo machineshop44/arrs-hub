@@ -10,6 +10,12 @@ import {
 } from "./companion-store.mjs";
 import { restartServiceOrExe, checkLocalServiceStatus } from "../server/restart-windows.mjs";
 import {
+  checkLocalAppHealth,
+  defaultPortForLocalApp,
+  isLocalAppId,
+  loopbackBaseUrl,
+} from "../server/local-app-health.mjs";
+import {
   guessBroadcastAddress,
   normalizeMac,
   sendWakeOnLan,
@@ -175,6 +181,28 @@ app.post("/api/service-status", requireAuth, async (req, res) => {
       processHints: Array.isArray(body.processHints) ? body.processHints : [],
       processNames: Array.isArray(body.processNames) ? body.processNames : [],
     });
+    if (isLocalAppId(body.id)) {
+      const asked = Number(body.port);
+      const port =
+        Number.isInteger(asked) && asked > 0 && asked < 65536
+          ? asked
+          : defaultPortForLocalApp(body.id);
+      const health = await checkLocalAppHealth(
+        body.id,
+        loopbackBaseUrl(body.id, port),
+      );
+      res.json({
+        ...result,
+        ok: true,
+        running: Boolean(health.up),
+        method: health.up ? "health" : result.method,
+        message: health.up
+          ? health.message
+          : `${health.message}${result.running ? " · process is running" : ""}`,
+        latencyMs: health.latencyMs ?? result.latencyMs,
+      });
+      return;
+    }
     res.json(result);
   } catch (err) {
     res.status(500).json({

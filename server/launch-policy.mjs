@@ -43,6 +43,7 @@ export const LAUNCH_EXES_BY_ID = {
   "fileflows-node": ["fileflows.node.exe"],
   surfshark: ["surfshark.exe"],
   ytarr: ["ytarr.exe"],
+  "media-home": ["media home.exe"],
   bookarr: ["bookarr.exe"],
   flaresolverr: ["flaresolverr.exe"],
   calibre: ["calibre.exe", "calibre-server.exe"],

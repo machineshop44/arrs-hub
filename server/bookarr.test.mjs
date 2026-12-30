@@ -9,6 +9,8 @@ process.env.ARRS_HUB_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "bookarr-"
 const { searchBookarr, requestBookarr, bookarrBaseUrl } = await import("./bookarr.mjs");
 const { ARR_API_APP_IDS, getArrApiKey, updateArrCredentials } = await import("./arr-api-keys.mjs");
 
+const { loadIntegrationsSettings, updateIntegrationsSettings } = await import("./integrations.mjs");
+
 function fake(routes) {
   const calls = [];
   const fetchImpl = async (url, init) => {
@@ -31,6 +33,9 @@ describe("bookarr", () => {
     updateArrCredentials({ bookarr: "secret-bookarr-key" });
     assert.equal(getArrApiKey("bookarr"), "secret-bookarr-key");
     assert.equal(ARR_API_APP_IDS.includes("bookarr"), false);
+    assert.equal(loadIntegrationsSettings().bookarr.apiKey, "secret-bookarr-key");
+    updateIntegrationsSettings({ ombi: { baseUrl: "http://localhost:3579" } });
+    assert.equal(getArrApiKey("bookarr"), "secret-bookarr-key");
   });
 
   it("falls back to the local Bookarr address", () => {

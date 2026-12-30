@@ -12,6 +12,11 @@ import {
 } from "./tautulli.mjs";
 import { getHubLocalFileFlowsVersions } from "./hub-local-versions.mjs";
 import { createServiceUrlResolver } from "./url-policy.mjs";
+import {
+  LOCAL_APP_IDS,
+  checkLocalAppHealth,
+  readBookarrVersion,
+} from "./local-app-health.mjs";
 import fs from "node:fs";
 
 let cachedCompanionLatest;
@@ -117,6 +122,8 @@ const SERVICE_LABELS = {
   "fileflows-node": "FileFlows Node",
   tautulli: "Tautulli",
   surfshark: "Surfshark",
+  "media-home": "Media Home",
+  bookarr: "Bookarr",
 };
 
 const ARR_IDS = ARR_API_APP_IDS;
@@ -126,7 +133,29 @@ const COMPANION_APP_ORDER = [
   "fileflows-node",
   "fileflows",
   "surfshark",
+  "media-home",
+  "bookarr",
 ];
+
+async function fetchLocalAppVersion(id, baseUrl, openUrl) {
+  const health = await checkLocalAppHealth(id, baseUrl, 3000);
+  if (!health.up) return null;
+  let version = health.version;
+  if (!version && id === "bookarr") {
+    version = (await readBookarrVersion(baseUrl, getArrApiKey("bookarr"), 3000)).version;
+  }
+  return {
+    id,
+    label: SERVICE_LABELS[id] || id,
+    configured: true,
+    ok: true,
+    version: shortAppVersion(version) || null,
+    updateAvailable: false,
+    latestVersion: null,
+    openUrl: openUrl || null,
+    source: "local",
+  };
+}
 
 /** @type {Map<string, { at: number, version: string|null }>} */
 const githubLatestCache = new Map();
@@ -705,6 +734,19 @@ export async function getChipAppVersions(opts = {}) {
       source: "local",
     });
   }
+
+  const localAppIds = LOCAL_APP_IDS.filter(
+    (id) =>
+      (settings.targets || []).some((t) => t?.id === id) &&
+      !String(settings.services?.[id]?.restartPcId || "").trim(),
+  );
+  const localApps = await Promise.all(
+    localAppIds.map((id) => {
+      const base = normalizeBase(resolver.resolve(id));
+      return base ? fetchLocalAppVersion(id, base, resolver.display(id, base)) : null;
+    }),
+  );
+  hubApps.push(...localApps.filter(Boolean));
 
   const liveCompanionVersion = shortAppVersion(companionHealth?.version) || null;
   const companionVersion =

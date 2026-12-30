@@ -447,6 +447,7 @@ export function WatchdogPanel({
                           "C:\\Program Files\\FlareSolverr\\FlareSolverr.exe",
                         ytarr: "C:\\Users\\…\\AppData\\Local\\Programs\\ytarr\\ytarr.exe",
                         bookarr: "C:\\Users\\…\\AppData\\Local\\Programs\\Bookarr\\Bookarr.exe",
+                        "media-home": "C:\\Users\\…\\AppData\\Local\\Programs\\Media Home\\Media Home.exe",
                       }[app.id] ?? "C:\\ProgramData\\App\\bin\\App.exe";
                     return (
                       <div key={app.id} className="watchdog-service-row">

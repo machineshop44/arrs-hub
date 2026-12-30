@@ -10,6 +10,8 @@ import {
 } from "./network.mjs";
 import { detectFileFlowsInstalls } from "./fileflows-detect.mjs";
 import { findSurfsharkExe } from "../server/surfshark-status.mjs";
+import os from "node:os";
+import path from "node:path";
 
 const HUB_PORTS = [3000, 3847];
 const COMPANION_SERVICE_IDS = ["qbittorrent", "sabnzbd"];
@@ -138,6 +140,22 @@ function buildRegistrationPayload(settings) {
     windowsService: "",
     exePath: surfExe || "",
     port: 0,
+  });
+
+  const localAppData =
+    process.env.LOCALAPPDATA ||
+    path.join(process.env.USERPROFILE || os.homedir(), "AppData", "Local");
+  services.push({
+    id: "media-home",
+    windowsService: "MediaHome",
+    exePath: path.join(localAppData, "Programs", "Media Home", "Media Home.exe"),
+    port: 8789,
+  });
+  services.push({
+    id: "bookarr",
+    windowsService: "",
+    exePath: path.join(localAppData, "Programs", "Bookarr", "Bookarr.exe"),
+    port: 8299,
   });
 
   return {
@@ -305,6 +323,28 @@ export function listLocalDownloaderApps() {
     exePath: surfExe || "",
     installed: Boolean(surfExe),
     port: 0,
+  });
+  const localAppData =
+    process.env.LOCALAPPDATA ||
+    path.join(process.env.USERPROFILE || os.homedir(), "AppData", "Local");
+  const mediaHomeExe = path.join(
+    localAppData,
+    "Programs",
+    "Media Home",
+    "Media Home.exe",
+  );
+  const bookarrExe = path.join(localAppData, "Programs", "Bookarr", "Bookarr.exe");
+  base.push({
+    id: "media-home",
+    exePath: mediaHomeExe,
+    installed: fs.existsSync(mediaHomeExe),
+    port: 8789,
+  });
+  base.push({
+    id: "bookarr",
+    exePath: bookarrExe,
+    installed: fs.existsSync(bookarrExe),
+    port: 8299,
   });
   return base;
 }

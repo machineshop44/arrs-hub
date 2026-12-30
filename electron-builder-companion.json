@@ -17,6 +17,7 @@
     "server/surfshark-status.mjs",
     "server/installer-hash.mjs",
     "server/launch-policy.mjs",
+    "server/local-app-health.mjs",
     "package.json",
     "!desktop/**/*",
     "!server/index.mjs",
@@ -38,6 +39,7 @@
     "server/surfshark-status.mjs",
     "server/installer-hash.mjs",
     "server/launch-policy.mjs",
+    "server/local-app-health.mjs",
     "package.json",
     "**/node_modules/**/*"
   ],

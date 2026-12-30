@@ -19,10 +19,13 @@ export function defaultIntegrationsSettings() {
       baseUrl: "http://localhost:3579",
       apiKey: "",
     },
+    bookarr: {
+      baseUrl: "http://127.0.0.1:8299",
+      apiKey: "",
+    },
     arr: {
       lidarr: { apiKey: "" },
       readarr: { apiKey: "" },
-      bookarr: { apiKey: "" },
       prowlarr: { apiKey: "" },
       bazarr: { apiKey: "" },
       whisparr: { apiKey: "" },
@@ -69,6 +72,10 @@ export function loadIntegrationsSettings() {
     ombi: {
       ...defaults.ombi,
       ...(raw.ombi ?? {}),
+    },
+    bookarr: {
+      ...defaults.bookarr,
+      ...(raw.bookarr ?? {}),
     },
     arr,
   };
@@ -128,6 +135,13 @@ export function updateIntegrationsSettings(patch = {}) {
           : current.ombi.baseUrl,
       apiKey: pickSecret(patch.ombi?.apiKey, current.ombi.apiKey),
     },
+    bookarr: {
+      baseUrl:
+        patch.bookarr?.baseUrl !== undefined
+          ? String(patch.bookarr.baseUrl || "").trim() || current.bookarr.baseUrl
+          : current.bookarr.baseUrl,
+      apiKey: pickSecret(patch.bookarr?.apiKey, current.bookarr.apiKey),
+    },
     arr,
   };
   return saveIntegrationsSettings(next);
@@ -152,6 +166,11 @@ export function publicIntegrationsSettings(
       baseUrl: settings.ombi.baseUrl,
       apiKey: settings.ombi.apiKey ? maskKey(settings.ombi.apiKey) : "",
       apiKeySet: Boolean(settings.ombi.apiKey),
+    },
+    bookarr: {
+      baseUrl: settings.bookarr.baseUrl,
+      apiKey: settings.bookarr.apiKey ? maskKey(settings.bookarr.apiKey) : "",
+      apiKeySet: Boolean(settings.bookarr.apiKey),
     },
     arr: Object.fromEntries(
       Object.entries(settings.arr || {}).map(([id, cfg]) => [
