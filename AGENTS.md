@@ -101,3 +101,8 @@ Still to verify on the real stack (not code): *arr "Remove Completed Downloads" 
 ## Repo layout
 
 main is the default branch and the single source of truth. Do fixes on a short-lived branch, open a pull request into main, and delete the branch once merged.
+
+## 2026-12-31 branch cleanup addendum
+
+- Removed from GitHub on 2026-12-31: `fix/2026-12-31-safe-pass`.
+- `main` is the default branch and is now the single source of truth.
