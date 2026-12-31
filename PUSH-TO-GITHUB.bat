@@ -1,5 +1,5 @@
 @echo off
-cd /d C:\Users\machi\Desktop\Arrs-Hub
+cd /d "%~dp0"
 echo Working in %CD%
 echo.
 

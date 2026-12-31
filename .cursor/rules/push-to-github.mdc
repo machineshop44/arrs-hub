@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Push Arrs Hub to GitHub
 
-Source stays in `C:\Users\machi\Desktop\Arrs-Hub`. Do not mirror it to `G:\My Drive\Python Scripts` (that folder is going away). Google Drive only receives installers: `G:\My Drive\exe\` and `G:\My Drive\apks\`.
+Source stays in this repository folder (the local checkout). Do not mirror the source to the Google Drive scripts folder (that folder is going away). Google Drive only receives installers, in its `exe` and `apks` folders.
 
 When finishing a meaningful chunk of work in this repo (new feature, fix, or multi-file change):
 

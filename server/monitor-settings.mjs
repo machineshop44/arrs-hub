@@ -51,7 +51,7 @@ export function defaultMonitorSettings() {
     /** qBittorrent: delete torrents an *arr imported once their tracker's seed time is met. */
     qbCleanupEnabled: true,
     /** "tracker host = days", one per line. Trackers not listed have no minimum. */
-    qbSeedRules: "td-peers.com = 3.5\ntleechreload.org = 8.5",
+    qbSeedRules: "td-peers.com = 3.5\ntorrentday.com = 3.5\ntleechreload.org = 8.5\ntorrentleech.org = 8.5",
     qbCleanupDeleteFiles: true,
     /**
      * For seed-rule trackers only: Force Start finished torrents so qBit's
@@ -107,6 +107,36 @@ export function defaultMonitorSettings() {
 /** 1.3.83–1.3.88 shipped TorrentLeech at 3.5 days. Only TorrentDay is 3.5; TorrentLeech is 8.5. */
 export function upgradeTorrentLeechSeedDays(rules) {
   return String(rules || "").replace(/(tleechreload\.org)\s*[=:]\s*3\.5\b/gi, "$1 = 8.5");
+}
+
+/**
+ * Tracker announce hosts vary (tracker.tleechreload.org vs tracker.torrentleech.org,
+ * sync.td-peers.com vs tracker.torrentday.com). Append the alias line when a saved
+ * rule set has the original tracker but not its alias, using the same day count as
+ * the saved rule so a user's custom value carries over.
+ */
+const SEED_RULE_ALIASES = [
+  { alias: "torrentday.com", family: ["td-peers.com", "torrentday.com"], days: 3.5 },
+  { alias: "torrentleech.org", family: ["tleechreload.org", "torrentleech.org"], days: 8.5 },
+];
+
+export function appendSeedRuleAliases(rules) {
+  let text = String(rules || "");
+  if (!text.trim()) return text;
+  const entries = text
+    .split(/[\n,;]+/)
+    .map((line) => /^\s*([^=:\s]+)\s*[=:]\s*([\d.]+)/.exec(line))
+    .filter(Boolean)
+    .map((m) => ({ match: m[1].toLowerCase(), days: Number(m[2]) }));
+  const additions = [];
+  for (const { alias, family, days } of SEED_RULE_ALIASES) {
+    if (entries.some((e) => e.match.includes(alias))) continue;
+    const related = entries.filter((e) => family.some((f) => e.match.includes(f)) && Number.isFinite(e.days));
+    if (!related.length) continue;
+    additions.push(alias + " = " + Math.max(...related.map((e) => e.days)));
+  }
+  if (!additions.length) return text;
+  return text.replace(/\s+$/, "") + "\n" + additions.join("\n");
 }
 
 function clampNumber(value, fallback, min, max) {
@@ -174,7 +204,9 @@ function normalize(raw) {
     stalledNoConnectionsHours: clampNumber(s.stalledNoConnectionsHours, d.stalledNoConnectionsHours, 1, 24 * 14),
     autoFixSabResume: s.autoFixSabResume !== false,
     qbCleanupEnabled: s.qbCleanupEnabled !== false,
-    qbSeedRules: upgradeTorrentLeechSeedDays(typeof s.qbSeedRules === "string" ? s.qbSeedRules.trim() : d.qbSeedRules),
+    qbSeedRules: appendSeedRuleAliases(
+      upgradeTorrentLeechSeedDays(typeof s.qbSeedRules === "string" ? s.qbSeedRules.trim() : d.qbSeedRules),
+    ),
     qbCleanupDeleteFiles: s.qbCleanupDeleteFiles !== false,
     qbForceStartSeeders: s.qbForceStartSeeders !== false,
     discordNotifyClientCleanup: s.discordNotifyClientCleanup === true,
