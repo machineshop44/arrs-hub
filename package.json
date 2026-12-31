@@ -1,7 +1,7 @@
 {
   "name": "arrs-hub",
   "private": true,
-  "version": "1.4.5",
+  "version": "1.4.6",
   "description": "Arrs Hub - dashboard and watchdog for your Plex / *arr stack",
   "author": "machineshop44",
   "type": "module",

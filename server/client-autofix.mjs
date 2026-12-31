@@ -57,10 +57,20 @@ function hostOf(url) {
 }
 
 /**
+ * States where a finished torrent is paused/stopped or waiting in qBittorrent's
+ * upload queue: it is not actively seeding, so it is never auto-deleted.
+ */
+const QB_NOT_ACTIVE_STATE = /^(pausedUP|stoppedUP|queuedUP|paused|stopped)$/i;
+
+/**
  * Decide which finished torrents can go. A torrent is removed only when an *arr
- * imported it, no *arr queue still holds it, and it has seeded long enough for
- * its tracker's rule (trackers without a rule have no minimum).
- * @param {{ hash: string, name: string, state?: string, progress?: number, seeding_time?: number, completion_on?: number, trackers: string[] }[]} torrents
+ * imported it, no *arr queue still holds it, it is actively seeding (not paused,
+ * stopped or queued), and it has seeded long enough for its tracker's rule
+ * (public trackers without a rule have no minimum). Only qBittorrent's own
+ * seeding_time counts — never wall-clock time since completion, which includes
+ * paused/offline/queued time. A private-tracker torrent that matches no rule is
+ * never auto-deleted.
+ * @param {{ hash: string, name: string, state?: string, progress?: number, seeding_time?: number, completion_on?: number, private?: boolean, trackers: string[] }[]} torrents
  * @param {{ importedBy: Map<string, string>, activeHashes: Set<string>, rules: { match: string, days: number }[], nowSec: number }} ctx
  */
 export function pickQbRemovals(torrents, ctx) {
@@ -68,6 +78,7 @@ export function pickQbRemovals(torrents, ctx) {
   for (const t of torrents || []) {
     const hash = String(t?.hash || "").toLowerCase();
     if (!hash || Number(t.progress) < 1 || QB_BUSY_STATE.test(String(t.state || ""))) continue;
+    if (QB_NOT_ACTIVE_STATE.test(String(t.state || ""))) continue;
     const app = ctx.importedBy.get(hash);
     if (!app || ctx.activeHashes.has(hash)) continue;
     const hosts = (t.trackers || []).map(hostOf).filter(Boolean);
@@ -75,13 +86,14 @@ export function pickQbRemovals(torrents, ctx) {
     const rule = ctx.rules
       .filter((r) => hosts.some((h) => h.includes(r.match)))
       .sort((a, b) => b.days - a.days)[0];
-    const seededS =
-      Number.isFinite(Number(t.seeding_time)) && Number(t.seeding_time) > 0
-        ? Number(t.seeding_time)
-        : t.completion_on > 0
-          ? Math.max(0, ctx.nowSec - Number(t.completion_on))
-          : 0;
+    // Only active seeding time reported by qBittorrent counts. Missing/0 ⇒ 0,
+    // so a rule-matched torrent stays until qBittorrent reports enough seeding.
+    const seedingTime = Number(t.seeding_time);
+    const seededS = Number.isFinite(seedingTime) && seedingTime > 0 ? seedingTime : 0;
+    if (!rule && isPrivateTorrent(t)) continue;
     const needS = rule ? rule.days * DAY_S : 0;
+    // Rule matched but qBittorrent gave no seeding time: keep, even for a 0-day rule.
+    if (rule && seededS === 0) continue;
     if (seededS < needS) continue;
     const seededDays = Math.round((seededS / DAY_S) * 10) / 10;
     out.push({
@@ -94,6 +106,18 @@ export function pickQbRemovals(torrents, ctx) {
     });
   }
   return out;
+}
+
+/**
+ * Private tracker? qBittorrent's torrents/info reports "private" (null until
+ * metadata arrives) and the older "is_private". Unknown ⇒ treated as private,
+ * so an unmatched torrent is kept rather than risking a Hit & Run.
+ * @param {{ private?: unknown, is_private?: unknown }} t
+ */
+export function isPrivateTorrent(t) {
+  if (typeof t?.private === "boolean") return t.private;
+  if (typeof t?.is_private === "boolean") return t.is_private;
+  return true;
 }
 
 /**
@@ -287,50 +311,6 @@ async function runQbPass(resolver, settings, now) {
     }
   }
 
-  if (settings.qbForceStartSeeders !== false && seedRules.length) {
-    const seeders = torrents.filter((t) => {
-      if (Number(t?.progress) < 1 || t?.force_start === true) return false;
-      const state = String(t?.state || "");
-      return !QB_BUSY_STATE.test(state) && (!state || QB_SEEDING_STATE.test(state));
-    });
-    await attachTrackers(seeders);
-    const forcePicks = pickQbForceStart(seeders, { rules: seedRules }).slice(
-      0,
-      QB_REMOVE_MAX_PER_SCAN,
-    );
-    if (forcePicks.length) {
-      const hashes = forcePicks.map((p) => p.hash).join("|");
-      let error = "";
-      try {
-        await qbPost(session, "torrents/setForceStart", {
-          hashes,
-          value: "true",
-        });
-        const resumeHashes = forcePicks.filter((p) => p.resume).map((p) => p.hash);
-        if (resumeHashes.length) await qbStart(session, resumeHashes.join("|"));
-        for (const p of forcePicks) {
-          const row = torrents.find((t) => String(t?.hash || "").toLowerCase() === p.hash);
-          if (row) row.force_start = true;
-        }
-      } catch (err) {
-        error = errText(err);
-      }
-      for (const p of forcePicks) {
-        results.push(
-          fixResult(now, {
-            key: `qb:force:${p.hash}`,
-            app: "qbittorrent",
-            title: p.name,
-            rule: "qbForceStart",
-            reason: p.reason,
-            ok: !error,
-            ...(error ? { error } : {}),
-          }),
-        );
-      }
-    }
-  }
-
   if (settings.qbCleanupEnabled !== false && importedBy.size) {
     const candidates = torrents.filter((t) => {
       const h = String(t?.hash || "").toLowerCase();
@@ -457,6 +437,93 @@ async function runQbPass(resolver, settings, now) {
   return results;
 }
 
+const QB_FORCE_START_INTERVAL_MS = HOUR_MS;
+
+/** True when the hourly Force Start pass is due (never run, or an hour has passed). */
+export function qbForceStartDue(lastIso, now, force = false) {
+  if (force) return true;
+  const last = Date.parse(lastIso) || 0;
+  return !(now - last < QB_FORCE_START_INTERVAL_MS);
+}
+
+/**
+ * Hourly: Force Start finished torrents from seed-rule trackers so qBittorrent's
+ * upload queue can't pause them. Runs on its own schedule (state key
+ * "qbForceStart"), separate from the daily qBittorrent cleanup pass.
+ */
+async function runQbForceStartPass(resolver, settings, now) {
+  if (settings.qbForceStartSeeders === false) return [];
+  const seedRules = parseSeedRules(settings.qbSeedRules);
+  if (!seedRules.length) return [];
+  const session = await qbSession(resolver);
+  if (!session) return null; // qBittorrent unreachable: retry next scan
+  const list = await getJson(session.base + "/api/v2/torrents/info", session.headers, 30_000);
+  const torrents = Array.isArray(list) ? list : [];
+  const results = [];
+
+  async function attachTrackers(list) {
+    for (const t of list) {
+      if (Array.isArray(t.trackers) && t.trackers.length) continue;
+      t.trackers = t.tracker ? [t.tracker] : [];
+      if (t.trackers.length) continue;
+      try {
+        const rows = await getJson(
+          session.base + "/api/v2/torrents/trackers?hash=" + t.hash,
+          session.headers,
+        );
+        t.trackers = (Array.isArray(rows) ? rows : [])
+          .map((r) => String(r?.url || ""))
+          .filter((u) => /^(https?|udp):[/][/]/i.test(u));
+      } catch {
+        t.trackers = [];
+      }
+    }
+  }
+
+  const seeders = torrents.filter((t) => {
+    if (Number(t?.progress) < 1 || t?.force_start === true) return false;
+    const state = String(t?.state || "");
+    return !QB_BUSY_STATE.test(state) && (!state || QB_SEEDING_STATE.test(state));
+  });
+  await attachTrackers(seeders);
+  const forcePicks = pickQbForceStart(seeders, { rules: seedRules }).slice(
+    0,
+    QB_REMOVE_MAX_PER_SCAN,
+  );
+  if (forcePicks.length) {
+    const hashes = forcePicks.map((p) => p.hash).join("|");
+    let error = "";
+    try {
+      await qbPost(session, "torrents/setForceStart", {
+        hashes,
+        value: "true",
+      });
+      const resumeHashes = forcePicks.filter((p) => p.resume).map((p) => p.hash);
+      if (resumeHashes.length) await qbStart(session, resumeHashes.join("|"));
+      for (const p of forcePicks) {
+        const row = torrents.find((t) => String(t?.hash || "").toLowerCase() === p.hash);
+        if (row) row.force_start = true;
+      }
+    } catch (err) {
+      error = errText(err);
+    }
+    for (const p of forcePicks) {
+      results.push(
+        fixResult(now, {
+          key: `qb:force:${p.hash}`,
+          app: "qbittorrent",
+          title: p.name,
+          rule: "qbForceStart",
+          reason: p.reason,
+          ok: !error,
+          ...(error ? { error } : {}),
+        }),
+      );
+    }
+  }
+  return results;
+}
+
 /**
  * Download-client and *arr housekeeping. Each group runs at most once per
  * `clientAutoFixIntervalHours` (default daily) so the *arrs get time to work
@@ -477,6 +544,18 @@ export async function runClientAutoFix(settings, deps = {}) {
     ["arrs", () => runArrPass(resolver, settings, now, deps.snapshot)],
   ];
   const results = [];
+  // Force Start runs hourly on its own state key, not only in the daily qBittorrent pass.
+  if (qbForceStartDue(lastRuns.qbForceStart, now, deps.force)) {
+    try {
+      const forced = await runQbForceStartPass(resolver, settings, now);
+      if (forced) {
+        results.push(...forced);
+        saveState({ qbForceStart: new Date(now).toISOString() });
+      }
+    } catch (err) {
+      console.warn("[client-autofix] qbForceStart:", errText(err));
+    }
+  }
   for (const [group, run] of passes) {
     if (!due(group)) continue;
     try {

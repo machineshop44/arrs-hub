@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { upgradeTorrentLeechSeedDays } from "./monitor-settings.mjs";
+import { appendSeedRuleAliases, upgradeTorrentLeechSeedDays } from "./monitor-settings.mjs";
 import {
   parseSeedRules,
   pickQbForceStart,
   pickQbRemovals,
+  qbForceStartDue,
   pickSabRetries,
   planSabResume,
 } from "./client-autofix.mjs";
@@ -168,7 +169,7 @@ test("pickQbRemovals honors import, queue and per-tracker seed time", () => {
       t("a", "https://sync.td-peers.com/announce?pk=x", 3), // TorrentDay, too soon
       t("b", "https://tracker.tleechreload.org/a/123/announce", 9), // TorrentLeech, done
       t("b2", "https://tracker.tleechreload.org/a/123/announce", 4), // TorrentLeech, too soon
-      t("c", "udp://tracker.opentrackr.org:1337/announce", 0), // public, no minimum
+      t("c", "udp://tracker.opentrackr.org:1337/announce", 0, { private: false }), // public, no minimum
       t("d", "udp://tracker.opentrackr.org:1337/announce", 0), // still in an *arr queue
       t("e", "", 99), // tracker unknown → keep
       t("z", "udp://x.org/announce", 9), // never imported (manual download)
@@ -192,4 +193,138 @@ test("planSabResume resumes paused queue + items but respects timed pauses and f
   assert.equal(p.skip, "timed pause set");
   p = planSabResume({ paused: true, pause_int: "0", diskspace1: "0.4", slots });
   assert.equal(p.skip, "download disk almost full");
+});
+
+test("pickQbRemovals: seeding_time 0 with an old completion_on is kept (no wall-clock fallback)", () => {
+  const rules = parseSeedRules("td-peers.com = 3.5\ntleechreload.org = 8.5");
+  const nowSec = 2_000_000_000;
+  const picks = pickQbRemovals(
+    [
+      {
+        hash: "tl",
+        name: "TL",
+        state: "uploading",
+        progress: 1,
+        seeding_time: 0,
+        completion_on: nowSec - 30 * DAY,
+        private: true,
+        trackers: ["https://tracker.tleechreload.org/a/1/announce"],
+      },
+      {
+        hash: "tl2",
+        name: "TL missing seeding_time",
+        state: "stalledUP",
+        progress: 1,
+        completion_on: nowSec - 30 * DAY,
+        private: true,
+        trackers: ["https://tracker.tleechreload.org/a/1/announce"],
+      },
+    ],
+    { importedBy: new Map([["tl", "sonarr"], ["tl2", "sonarr"]]), activeHashes: new Set(), rules, nowSec },
+  );
+  assert.deepEqual(picks, []);
+});
+
+test("pickQbRemovals: unmatched private tracker is never auto-deleted; unmatched public still is", () => {
+  const rules = parseSeedRules("td-peers.com = 3.5\ntleechreload.org = 8.5");
+  const base = { state: "uploading", progress: 1, seeding_time: 20 * DAY };
+  const picks = pickQbRemovals(
+    [
+      { ...base, hash: "priv", private: true, trackers: ["https://tracker.other-private.example/announce"] },
+      { ...base, hash: "priv2", private: null, is_private: true, trackers: ["https://tracker.other-private.example/announce"] },
+      { ...base, hash: "unknown", trackers: ["https://tracker.other.example/announce"] },
+      { ...base, hash: "pub", private: false, trackers: ["udp://tracker.opentrackr.org:1337/announce"] },
+    ],
+    {
+      importedBy: new Map([["priv", "sonarr"], ["priv2", "radarr"], ["unknown", "sonarr"], ["pub", "radarr"]]),
+      activeHashes: new Set(),
+      rules,
+      nowSec: 0,
+    },
+  );
+  assert.deepEqual(picks.map((p) => p.hash), ["pub"]);
+});
+
+test("pickQbRemovals: alias hosts torrentleech.org and torrentday.com get the tracker rules", () => {
+  const rules = parseSeedRules(
+    "td-peers.com = 3.5\ntorrentday.com = 3.5\ntleechreload.org = 8.5\ntorrentleech.org = 8.5",
+  );
+  const mk = (hash, tracker, days) => ({
+    hash,
+    name: hash,
+    state: "uploading",
+    progress: 1,
+    seeding_time: days * DAY,
+    private: true,
+    trackers: [tracker],
+  });
+  const torrents = [
+    mk("tlaliasshort", "https://tracker.torrentleech.org/announce", 4),
+    mk("tlaliasdone", "https://tracker.torrentleech.org/announce", 9),
+    mk("tdaliasshort", "https://tracker.torrentday.com/announce", 2),
+    mk("tdaliasdone", "https://tracker.torrentday.com/announce", 4),
+  ];
+  const picks = pickQbRemovals(torrents, {
+    importedBy: new Map(torrents.map((t) => [t.hash, "sonarr"])),
+    activeHashes: new Set(),
+    rules,
+    nowSec: 0,
+  });
+  assert.deepEqual(picks.map((p) => p.hash), ["tlaliasdone", "tdaliasdone"]);
+  assert.match(picks[0].reason, /torrentleech\.org needs 8\.5 d/);
+  assert.match(picks[1].reason, /torrentday\.com needs 3\.5 d/);
+});
+
+test("pickQbRemovals: paused, stopped or queued torrents are kept even when seed time is met", () => {
+  const rules = parseSeedRules("td-peers.com = 3.5\ntleechreload.org = 8.5");
+  const mk = (hash, state, extra = {}) => ({
+    hash,
+    name: hash,
+    state,
+    progress: 1,
+    seeding_time: 30 * DAY,
+    trackers: ["https://tracker.tleechreload.org/a/1/announce"],
+    ...extra,
+  });
+  const torrents = [
+    mk("paused", "pausedUP"),
+    mk("stopped", "stoppedUP"),
+    mk("queued", "queuedUP"),
+    mk("pausedpublic", "pausedUP", { private: false, trackers: ["udp://tracker.opentrackr.org:1337/announce"] }),
+    mk("active", "uploading"),
+    mk("forced", "forcedUP"),
+    mk("stalled", "stalledUP"),
+  ];
+  const picks = pickQbRemovals(torrents, {
+    importedBy: new Map(torrents.map((t) => [t.hash, "sonarr"])),
+    activeHashes: new Set(),
+    rules,
+    nowSec: 0,
+  });
+  assert.deepEqual(picks.map((p) => p.hash), ["active", "forced", "stalled"]);
+});
+
+test("settings upgrade appends missing alias lines to saved seed rules", () => {
+  assert.equal(
+    appendSeedRuleAliases("td-peers.com = 3.5\ntleechreload.org = 8.5"),
+    "td-peers.com = 3.5\ntleechreload.org = 8.5\ntorrentday.com = 3.5\ntorrentleech.org = 8.5",
+  );
+  // Custom day counts carry over to the alias.
+  assert.equal(
+    appendSeedRuleAliases("tleechreload.org = 10"),
+    "tleechreload.org = 10\ntorrentleech.org = 10",
+  );
+  // Already present → unchanged; empty stays empty; unrelated rules untouched.
+  const full = "td-peers.com = 3.5\ntorrentday.com = 3.5\ntleechreload.org = 8.5\ntorrentleech.org = 8.5";
+  assert.equal(appendSeedRuleAliases(full), full);
+  assert.equal(appendSeedRuleAliases(""), "");
+  assert.equal(appendSeedRuleAliases("example.org = 2"), "example.org = 2");
+});
+
+test("Force Start pass is due hourly, independent of the daily cleanup interval", () => {
+  const now = Date.parse("2026-12-31T12:00:00Z");
+  assert.equal(qbForceStartDue(undefined, now), true);
+  assert.equal(qbForceStartDue(new Date(now - 30 * 60_000).toISOString(), now), false);
+  assert.equal(qbForceStartDue(new Date(now - 61 * 60_000).toISOString(), now), true);
+  assert.equal(qbForceStartDue(new Date(now - 5 * 60_000).toISOString(), now, true), true);
 });

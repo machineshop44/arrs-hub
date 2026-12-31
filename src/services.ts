@@ -1,8 +1,11 @@
 import { SERVICE_ICONS } from "./assets/icons";
 import type { ServiceDefinition } from "./types";
 
-/** Remote LAN/WAN base used in Chrome bookmarks (plex → remote). */
-const REMOTE_HOST = "http://67.84.101.14";
+/**
+ * Remote URLs have no built-in host: each user sets their own remote address in
+ * Settings. (A hard-coded address used to live here; it was removed because this
+ * repository is public.)
+ */
 
 export const DEFAULT_SERVICES: ServiceDefinition[] = [
   {
@@ -11,7 +14,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "TV show management and automation",
     category: "media-management",
     defaultUrl: "http://localhost:8989",
-    defaultRemoteUrl: `${REMOTE_HOST}:8989`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.sonarr,
     color: "#35c5f4",
   },
@@ -21,7 +24,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Movie management and automation",
     category: "media-management",
     defaultUrl: "http://localhost:7878",
-    defaultRemoteUrl: `${REMOTE_HOST}:7878`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.radarr,
     color: "#ffc230",
   },
@@ -31,7 +34,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Music collection management",
     category: "media-management",
     defaultUrl: "http://localhost:8686",
-    defaultRemoteUrl: `${REMOTE_HOST}:8686`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.lidarr,
     color: "#35c5f4",
   },
@@ -41,7 +44,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Book and audiobook management",
     category: "media-management",
     defaultUrl: "http://localhost:8787",
-    defaultRemoteUrl: `${REMOTE_HOST}:8787`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.readarr,
     color: "#ffc230",
   },
@@ -70,7 +73,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Ebook library and content server",
     category: "media-management",
     defaultUrl: "http://localhost:8080",
-    defaultRemoteUrl: `${REMOTE_HOST}:8080`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.calibre,
     color: "#45b29d",
   },
@@ -80,7 +83,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Indexer manager for all *arr apps",
     category: "indexers",
     defaultUrl: "http://localhost:9696",
-    defaultRemoteUrl: `${REMOTE_HOST}:9696`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.prowlarr,
     color: "#e66000",
   },
@@ -90,7 +93,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Cloudflare / anti-bot proxy for indexers",
     category: "indexers",
     defaultUrl: "http://localhost:8191",
-    defaultRemoteUrl: `${REMOTE_HOST}:8191`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.flaresolverr,
     color: "#f97316",
   },
@@ -100,7 +103,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "YouTube channel downloads (*arr-style)",
     category: "media-management",
     defaultUrl: "http://localhost:8199",
-    defaultRemoteUrl: `${REMOTE_HOST}:8199`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.ytarr,
     color: "#3fb950",
   },
@@ -110,7 +113,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "BitTorrent download client",
     category: "downloaders",
     defaultUrl: "http://localhost:8080",
-    defaultRemoteUrl: `${REMOTE_HOST}:8079`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.qbittorrent,
     color: "#2f67d2",
   },
@@ -120,7 +123,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Usenet download client",
     category: "downloaders",
     defaultUrl: "http://localhost:8085",
-    defaultRemoteUrl: `${REMOTE_HOST}:6789/sabnzbd/`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.sabnzbd,
     color: "#ffc230",
   },
@@ -130,7 +133,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Search & request movies, TV, music",
     category: "requests",
     defaultUrl: "http://localhost:3579",
-    defaultRemoteUrl: `${REMOTE_HOST}:5000/discover`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.ombi,
     color: "#e5a00d",
   },
@@ -149,7 +152,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Plex monitoring and statistics",
     category: "monitoring",
     defaultUrl: "http://localhost:8181",
-    defaultRemoteUrl: `${REMOTE_HOST}:8181/home`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.tautulli,
     color: "#e5a00d",
   },
@@ -159,7 +162,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Automated file processing workflows (server)",
     category: "automation",
     defaultUrl: "http://localhost:19200",
-    defaultRemoteUrl: `${REMOTE_HOST}:19200`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.fileflows,
     color: "#10b981",
   },
@@ -209,7 +212,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Media server and streaming",
     category: "other",
     defaultUrl: "http://localhost:32400/web",
-    defaultRemoteUrl: `${REMOTE_HOST}:32400/web`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.plex,
     color: "#e5a00d",
   },
@@ -229,7 +232,7 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     description: "Subtitle management for Sonarr & Radarr",
     category: "automation",
     defaultUrl: "http://localhost:6767",
-    defaultRemoteUrl: `${REMOTE_HOST}:6767`,
+    defaultRemoteUrl: "",
     icon: SERVICE_ICONS.bazarr,
     color: "#e66000",
   },
